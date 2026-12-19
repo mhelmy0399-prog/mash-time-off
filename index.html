@@ -52,7 +52,7 @@
       background-size: 300% 300%;
       animation: gradientShift 14s ease infinite;
     }
-    .blob-1 { animation: floatSlow 9s ease-in-out infinite; }
+    .blob-1 { position: absolute !important; pointer-events: none; z-index: 0;  animation: floatSlow 9s ease-in-out infinite; }
     .blob-2 { animation: floatReverse 11s ease-in-out infinite; }
 
     @keyframes floatSlow {
@@ -67,9 +67,14 @@
     .login-blob-1 { width: 320px; height: 320px; background: #e11d48; top: -80px; right: -60px; animation: floatSlow 10s ease-in-out infinite; }
     .login-blob-2 { width: 280px; height: 280px; background: #4f46e5; bottom: -70px; left: -50px; animation: floatSlowRev 12s ease-in-out infinite; }
     .login-blob-3 { width: 180px; height: 180px; background: #0ea5e9; top: 45%; left: 18%; opacity: 0.22; animation: floatSlow 14s ease-in-out infinite; }
-    #login-view { position: relative; overflow: hidden; }
-    #login-view > * { position: relative; z-index: 1; }
+    #login-view.hidden { display: none !important; }
+    #login-view { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; overflow-y: auto; overflow-x: hidden; display: flex; align-items: center; justify-content: center; }
+    #login-view > :not(.blob-1):not(.blob-2):not(.login-blob) { position: relative; z-index: 1; }
+    #login-view .blob-1, #login-view .blob-2, #login-view .login-blob { display: none !important; }
+    #login-view > :not(#vanta-bg):not(.blob-1):not(.blob-2):not(.login-blob) { position: relative; z-index: 10; }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.clouds.min.js"></script>
 </head>
 <body class="min-h-screen antialiased">
 
@@ -92,6 +97,8 @@
 
   <!-- LOGIN VIEW -->
   <div id="login-view" class="min-h-screen flex items-center justify-center p-4 bg-animated-hero relative overflow-hidden">
+    <div id="vanta-bg" style="position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;"></div>
+
     <!-- Animated Floating Shapes -->
     <div class="blob-1 absolute -top-20 -right-20 w-72 h-72 rounded-full bg-rose-600/20 blur-3xl pointer-events-none"></div>
     <div class="blob-2 absolute -bottom-24 -left-20 w-80 h-80 rounded-full bg-indigo-500/20 blur-3xl pointer-events-none"></div>
@@ -250,6 +257,7 @@
                   <option value="paternity">إجازة طارئة - مولود (يوم واحد - لا تُخصم)</option>
                   <option value="exam">إجازة امتحانات (أيام الامتحان الفعلية - لا تُخصم)</option>
                   <option value="maternity">إجازة وضع (120 يوم - لا تُخصم)</option>
+                  <option value="marriage">إجازة زواج (15 يوم - أول 3 أيام منحة لا تُخصم والباقي من السنوي)</option>
                   <option value="hajj">إجازة حج (30 يوم بعد 5 سنوات خدمة - لا تُخصم)</option>
                   <option value="permission">طلب إذن (تأخير / انصراف مبكر / ساعات)</option>
                   <option value="unpaid">إجازة بدون أجر</option>
@@ -309,6 +317,16 @@
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="reason_label">سبب الإجازة / ملاحظات</label>
                 <textarea id="req-reason" rows="2" placeholder="اكتب سبب الإجازة أو ملاحظات إضافية..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-rose-500 outline-none"></textarea>
+              </div>
+
+              <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3">
+                <label for="my-phone-input" class="block text-[11px] font-bold text-emerald-900 mb-1.5">
+                  📱 <span data-i18n="my_phone_label">رقم الموبايل / واتساب الخاص بك (لتعديل رقمك أو استلام الإشعارات)</span>
+                </label>
+                <div class="flex items-center gap-2">
+                  <input id="my-phone-input" type="tel" placeholder="010xxxxxxxx" dir="ltr" class="flex-1 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500" />
+                  <button type="button" onclick="saveMyPhone()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 transition">حفظ الرقم</button>
+                </div>
               </div>
 
               <button type="submit" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-semibold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
@@ -405,18 +423,64 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2">
                 <input id="emp-dir-search" type="text" oninput="renderEmployeeDirectory()" placeholder="ابحث بالاسم أو Odoo Code..." class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs w-52 outline-none focus:border-rose-500" />
-                <select id="emp-dir-line" onchange="renderEmployeeDirectory()" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white">
-                  <option value="all">كل الأقسام / الخطوط</option>
-                </select>
-                <select id="emp-dir-wt" onchange="renderEmployeeDirectory()" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white">
-                  <option value="all">الكل (ميداني + شركة)</option>
-                  <option value="field">ميداني (جمعة فقط)</option>
-                  <option value="hq">شركة HQ (جمعة وسبت)</option>
-                </select>
-                <select id="emp-dir-ent" onchange="renderEmployeeDirectory()" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white">
-                  <option value="all">كل الأرصدة</option>
-                  <option value="30plus">مستحقو 30 يوم فأكثر</option>
-                </select>
+                <div class="relative inline-block multi-filter-wrap" id="emp-line-multi-wrap">
+                  <button type="button" onclick="toggleMultiDropdown('emp-line-multi-menu', event)" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white text-slate-700 font-semibold hover:bg-slate-50 inline-flex items-center gap-1.5">
+                    <span id="emp-line-multi-label">كل الأقسام / الخطوط</span>
+                    <span class="text-[10px]">▾</span>
+                  </button>
+                  <div id="emp-line-multi-menu" class="multi-filter-menu hidden absolute z-40 mt-1 right-0 w-60 max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl p-2 space-y-1">
+                    <div class="flex items-center justify-between px-1 pb-1.5 mb-1 border-b border-slate-100 text-[10px] font-bold">
+                      <button type="button" onclick="selectAllMulti('line', true)" class="text-indigo-600 hover:underline">تحديد الكل</button>
+                      <button type="button" onclick="selectAllMulti('line', false)" class="text-rose-600 hover:underline">مسح التحديد</button>
+                    </div>
+                    <div id="emp-line-multi-list" class="space-y-0.5 text-xs"></div>
+                  </div>
+                </div>
+                <div class="relative inline-block" id="emp-title-multi-wrap">
+                  <button type="button" id="emp-title-multi-btn" onclick="toggleTitleDropdown(event)" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white text-slate-700 font-semibold hover:bg-slate-50 inline-flex items-center gap-1.5">
+                    <span id="emp-title-multi-label">كل المسميات الوظيفية</span>
+                    <span class="text-[10px]">▾</span>
+                  </button>
+                  <div id="emp-title-multi-menu" class="hidden absolute z-40 mt-1 right-0 w-64 max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl p-2 space-y-1">
+                    <div class="flex items-center justify-between px-1 pb-1.5 mb-1 border-b border-slate-100 text-[10px] font-bold">
+                      <button type="button" onclick="selectAllTitles(true)" class="text-indigo-600 hover:underline">تحديد الكل</button>
+                      <button type="button" onclick="selectAllTitles(false)" class="text-rose-600 hover:underline">مسح التحديد</button>
+                    </div>
+                    <div id="emp-title-multi-list" class="space-y-0.5 text-xs"></div>
+                  </div>
+                </div>
+                <div class="relative inline-block multi-filter-wrap" id="emp-wt-multi-wrap">
+                  <button type="button" onclick="toggleMultiDropdown('emp-wt-multi-menu', event)" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white text-slate-700 font-semibold hover:bg-slate-50 inline-flex items-center gap-1.5">
+                    <span id="emp-wt-multi-label">كل أنواع الدوام</span>
+                    <span class="text-[10px]">▾</span>
+                  </button>
+                  <div id="emp-wt-multi-menu" class="multi-filter-menu hidden absolute z-40 mt-1 right-0 w-56 bg-white border border-slate-200 rounded-xl shadow-xl p-2 space-y-1">
+                    <div class="flex items-center justify-between px-1 pb-1.5 mb-1 border-b border-slate-100 text-[10px] font-bold">
+                      <button type="button" onclick="selectAllMulti('wt', true)" class="text-indigo-600 hover:underline">تحديد الكل</button>
+                      <button type="button" onclick="selectAllMulti('wt', false)" class="text-rose-600 hover:underline">مسح التحديد</button>
+                    </div>
+                    <div id="emp-wt-multi-list" class="space-y-0.5 text-xs">
+                      <label class="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="emp-wt-chk rounded text-rose-600" value="field" onchange="onMultiChk('wt', this.value, this.checked)" /><span>ميداني (جمعة فقط)</span></label>
+                      <label class="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="emp-wt-chk rounded text-rose-600" value="hq" onchange="onMultiChk('wt', this.value, this.checked)" /><span>شركة HQ (جمعة وسبت)</span></label>
+                    </div>
+                  </div>
+                </div>
+                <div class="relative inline-block multi-filter-wrap" id="emp-ent-multi-wrap">
+                  <button type="button" onclick="toggleMultiDropdown('emp-ent-multi-menu', event)" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white text-slate-700 font-semibold hover:bg-slate-50 inline-flex items-center gap-1.5">
+                    <span id="emp-ent-multi-label">كل الأرصدة</span>
+                    <span class="text-[10px]">▾</span>
+                  </button>
+                  <div id="emp-ent-multi-menu" class="multi-filter-menu hidden absolute z-40 mt-1 right-0 w-56 bg-white border border-slate-200 rounded-xl shadow-xl p-2 space-y-1">
+                    <div class="flex items-center justify-between px-1 pb-1.5 mb-1 border-b border-slate-100 text-[10px] font-bold">
+                      <button type="button" onclick="selectAllMulti('ent', true)" class="text-indigo-600 hover:underline">تحديد الكل</button>
+                      <button type="button" onclick="selectAllMulti('ent', false)" class="text-rose-600 hover:underline">مسح التحديد</button>
+                    </div>
+                    <div id="emp-ent-multi-list" class="space-y-0.5 text-xs">
+                      <label class="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="emp-ent-chk rounded text-rose-600" value="under30" onchange="onMultiChk('ent', this.value, this.checked)" /><span>أقل من 30 يوم</span></label>
+                      <label class="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="emp-ent-chk rounded text-rose-600" value="30plus" onchange="onMultiChk('ent', this.value, this.checked)" /><span>مستحقو 30 يوم فأكثر</span></label>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
@@ -529,6 +593,30 @@
                   <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                   <span data-i18n="sb_sync">مزامنة الآن</span>
                 </button>
+                
+          <div class="mt-4 bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h4 class="text-xs font-extrabold text-emerald-900">📲 رقم واتساب الـ HR الرسمي (لإشعارات الطلبات)</h4>
+                <p class="text-[11px] text-emerald-700 mt-0.5">يُستخدم تلقائياً عندما يضغط الموظف على زر "إرسال إشعار واتساب للـ HR" بعد تقديم أي طلب إجازة.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="hr-wa-phone-inp" type="tel" placeholder="010xxxxxxxx" dir="ltr" class="rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs w-44 outline-none focus:border-emerald-500" />
+                <button type="button" onclick="saveAdminSettings()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">حفظ الإعدادات</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-3 pt-3 border-t border-emerald-200/70">
+              <div>
+                <label class="block text-[11px] font-bold text-emerald-900 mb-1">رسالة الترحيب (بالعربي)</label>
+                <textarea id="hr-welcome-ar" rows="2" class="w-full rounded-xl border border-emerald-200 bg-white p-2 text-xs outline-none focus:border-emerald-500"></textarea>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-emerald-900 mb-1">Welcome Message (English)</label>
+                <textarea id="hr-welcome-en" rows="2" dir="ltr" class="w-full rounded-xl border border-emerald-200 bg-white p-2 text-xs outline-none focus:border-emerald-500"></textarea>
+              </div>
+            </div>
+          </div>
+
                 <button type="button" onclick="copySqlSetup()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition">
                   <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                   <span data-i18n="sb_sql">نسخ كود SQL لإنشاء الجداول</span>
@@ -802,7 +890,8 @@
         disability: !!ov.disability,
         hazardous: !!ov.hazardous,
         balanceAdj: Number(ov.balanceAdj || 0),
-        isChristian: !!ov.isChristian
+        isChristian: !!ov.isChristian,
+        phone: ov.phone !== undefined ? ov.phone : (base.phone || '')
       };
     }
 
@@ -859,7 +948,10 @@
       const approvedAnnualOrCasual = state.requests.filter(r =>
         r.empId === emp.id && getOverallStatus(r) === 'approved' && (r.type === 'annual' || r.type === 'casual')
       );
-      const usedAnnual = approvedAnnualOrCasual.reduce((sum, r) => sum + r.netDays, 0);
+      const usedMarriageExtra = state.requests
+        .filter(r => r.empId === emp.id && r.type === 'marriage' && getOverallStatus(r) === 'approved')
+        .reduce((sum, r) => sum + Math.max(0, (r.netDays || 0) - 3), 0);
+      const usedAnnual = approvedAnnualOrCasual.reduce((sum, r) => sum + r.netDays, 0) + usedMarriageExtra;
       const usedCasual = state.requests
         .filter(r => r.empId === emp.id && getOverallStatus(r) === 'approved' && r.type === 'casual')
         .reduce((sum, r) => sum + r.netDays, 0);
@@ -1088,6 +1180,182 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
     function getSessionToken() { try { return localStorage.getItem(SESSION_TOKEN_KEY) || ''; } catch (e) { return ''; } }
     function setSessionToken(tok) { try { if (tok) localStorage.setItem(SESSION_TOKEN_KEY, tok); else localStorage.removeItem(SESSION_TOKEN_KEY); } catch (e) {} }
 
+
+    // WhatsApp Click-to-Chat Helpers
+    const HR_WA_KEY = 'mash_hr_whatsapp_phone';
+    function getHrWhatsAppPhone() {
+      try { return localStorage.getItem(HR_WA_KEY) || ''; } catch (e) { return ''; }
+    }
+    function saveHrWhatsAppPhone() {
+      const inp = document.getElementById('hr-wa-phone-inp');
+      if (!inp) return;
+      const val = inp.value.trim();
+      try { localStorage.setItem(HR_WA_KEY, val); } catch (e) {}
+      showToast('تم حفظ رقم واتساب الـ HR بنجاح!');
+    }
+
+    // New Helpers: Self Phone Edit, Cancel/Delete Requests, Editable Welcome Message
+
+    // Phone Review & Confirmation Modal on Login (AR / EN)
+    function openPhoneConfirmModal() {
+      if (!state.currentUser) return;
+      const isEn = state.lang === 'en';
+      const user = getEmp(state.currentUser.id) || state.currentUser;
+      showModal(
+        isEn ? 'Confirm Your WhatsApp Number' : 'مراجعة وتأكيد رقم الموبايل / واتساب',
+        `
+        <div class="space-y-3 text-xs">
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-emerald-900 leading-relaxed">
+            ${isEn
+              ? 'Please review your mobile / WhatsApp number below and confirm it so we can send you leave request updates accurately:'
+              : 'يرجى مراجعة رقم الموبايل / واتساب الخاص بك وتأكيده (أو تعديله إذا تغير) لضمان وصول إشعارات طلبات الإجازات:'}
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">${isEn ? 'Mobile / WhatsApp Number' : 'رقم الموبايل / واتساب'}</label>
+            <input id="modal-confirm-phone" type="tel" value="${user.phone || ''}" placeholder="010xxxxxxxx" dir="ltr" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+        `,
+        `<button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold">${isEn ? 'Later' : 'لاحقاً'}</button>
+         <button type="button" onclick="saveConfirmedPhone()" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">${isEn ? 'Confirm & Save' : 'تأكيد وحفظ الرقم'}</button>`
+      );
+    }
+
+    async function saveConfirmedPhone() {
+      if (!state.currentUser) return;
+      const isEn = state.lang === 'en';
+      const ph = (document.getElementById('modal-confirm-phone')?.value || '').trim();
+      if (!ph) {
+        showToast(isEn ? 'Please enter your phone number' : 'يرجى إدخال رقم الموبايل', 'error');
+        return;
+      }
+      if (sbClient && getSessionToken()) {
+        const { data, error } = await sbClient.rpc('app_update_my_phone', { p_token: getSessionToken(), p_phone: ph });
+        if (error || !data || !data.ok) {
+          showToast(isEn ? 'Could not save phone number' : 'تعذر حفظ رقم الموبايل', 'error');
+          return;
+        }
+      }
+      state.empOverrides[state.currentUser.id] = { ...(state.empOverrides[state.currentUser.id] || {}), phone: ph };
+      state.currentUser.phone = ph;
+      const fInp = document.getElementById('my-phone-input');
+      if (fInp) fInp.value = ph;
+      try { localStorage.setItem('mash_phone_confirmed_' + state.currentUser.id, ph); } catch (e) {}
+      closeModal();
+      showToast(isEn ? 'Phone number confirmed!' : 'تم تأكيد وحفظ رقم الموبايل بنجاح!');
+    }
+
+    async function saveMyPhone() {
+      if (!state.currentUser) return;
+      const inp = document.getElementById('my-phone-input');
+      const ph = inp ? inp.value.trim() : '';
+      if (sbClient && getSessionToken()) {
+        const { data, error } = await sbClient.rpc('app_update_my_phone', { p_token: getSessionToken(), p_phone: ph });
+        if (error || !data || !data.ok) { showToast('تعذر حفظ رقم الموبايل', 'error'); return; }
+      }
+      state.empOverrides[state.currentUser.id] = { ...(state.empOverrides[state.currentUser.id] || {}), phone: ph };
+      state.currentUser.phone = ph;
+      showToast(state.lang === 'en' ? 'WhatsApp number updated!' : 'تم تحديث رقم الواتساب بنجاح!');
+    }
+
+    function cancelMyRequest(reqId) {
+      const isEn = state.lang === 'en';
+      showModal(
+        isEn ? 'Confirm Request Cancellation' : 'تأكيد إلغاء الطلب',
+        `<p class="text-xs text-slate-600 leading-relaxed">${isEn ? 'Are you sure you want to cancel this leave request? This cannot be undone.' : 'هل أنت متأكد من إلغاء هذا الطلب؟ سيتم حذفه نهائياً.'}</p>`,
+        `<button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold">${isEn ? 'Keep' : 'تراجع'}</button>
+         <button type="button" onclick="confirmCancelMyRequest('${reqId}')" class="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">${isEn ? 'Yes, Cancel' : 'نعم، إلغاء الطلب'}</button>`
+      );
+    }
+
+    async function confirmCancelMyRequest(reqId) {
+      const isEn = state.lang === 'en';
+      closeModal();
+      if (sbClient && getSessionToken()) {
+        const { data, error } = await sbClient.rpc('app_cancel_request', { p_token: getSessionToken(), p_req_id: reqId });
+        if (error) {
+          showToast((isEn ? 'Server error: ' : 'خطأ من السيرفر: ') + (error.message || ''), 'error');
+          return;
+        }
+        if (!data || !data.ok) {
+          const msg = data && data.error === 'already_approved'
+            ? (isEn ? 'Cannot cancel after HR approval' : 'لا يمكن إلغاء الطلب بعد موافقة الـ HR')
+            : (isEn ? 'Could not cancel request' : 'تعذر إلغاء الطلب');
+          showToast(msg, 'error');
+          return;
+        }
+      }
+      state.requests = state.requests.filter(r => r.id !== reqId);
+      renderEmployeeView();
+      showToast(isEn ? 'Request cancelled successfully' : 'تم إلغاء الطلب بنجاح');
+    }
+
+    function deletePendingRequest(reqId) {
+      const isEn = state.lang === 'en';
+      showModal(
+        isEn ? 'Confirm Delete Request' : 'تأكيد حذف الطلب المعلق',
+        `<p class="text-xs text-slate-600 leading-relaxed">${isEn ? 'Are you sure you want to delete this pending request?' : 'هل أنت متأكد من حذف هذا الطلب المعلق نهائياً؟'}</p>`,
+        `<button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold">${isEn ? 'Cancel' : 'تراجع'}</button>
+         <button type="button" onclick="confirmDeletePendingRequest('${reqId}')" class="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">${isEn ? 'Yes, Delete' : 'نعم، حذف الطلب'}</button>`
+      );
+    }
+
+    async function confirmDeletePendingRequest(reqId) {
+      const isEn = state.lang === 'en';
+      closeModal();
+      if (sbClient && getSessionToken()) {
+        const { data, error } = await sbClient.rpc('app_delete_request', { p_token: getSessionToken(), p_req_id: reqId });
+        if (error || !data || !data.ok) {
+          showToast((isEn ? 'Could not delete: ' : 'تعذر حذف الطلب: ') + (error ? error.message : ''), 'error');
+          return;
+        }
+      }
+      state.requests = state.requests.filter(r => r.id !== reqId);
+      if (state.activeTab === 'hr') renderHrView();
+      if (state.activeTab === 'manager') renderManagerView();
+      showToast(isEn ? 'Request deleted' : 'تم حذف الطلب المعلق');
+    }
+
+    state.settings = {
+      welcome_ar: 'أهلاً بك في نظام إدارة الإجازات لشركة MASH Premiere. يمكنك تقديم طلبات الإجازات والأذونات ومتابعة رصيدك بسهولة.',
+      welcome_en: 'Welcome to MASH Premiere Time Off system. Submit leave and permission requests and track your balance easily.',
+      hr_phone: ''
+    };
+
+    function getWelcomeMsg() {
+      return state.lang === 'en' ? (state.settings.welcome_en || '') : (state.settings.welcome_ar || '');
+    }
+
+    async function saveAdminSettings() {
+      const wa = (document.getElementById('hr-wa-phone-inp')?.value || '').trim();
+      const war = (document.getElementById('hr-welcome-ar')?.value || '').trim();
+      const wen = (document.getElementById('hr-welcome-en')?.value || '').trim();
+      if (wa) { try { localStorage.setItem(HR_WA_KEY, wa); } catch (e) {} }
+      state.settings = { welcome_ar: war, welcome_en: wen, hr_phone: wa };
+      if (sbClient && getSessionToken()) {
+        await sbClient.rpc('app_hr_save_settings', { p_token: getSessionToken(), p_settings: state.settings });
+      }
+      showToast('تم حفظ رسالة الترحيب ورقم واتساب الـ HR!');
+    }
+
+    function makeWhatsAppUrl(phone, text) {
+      let digits = String(phone || '').replace(/\D/g, '');
+      if (digits.startsWith('01') && digits.length === 11) digits = '20' + digits.slice(1);
+      else if (digits.startsWith('1') && digits.length === 10) digits = '20' + digits;
+      const enc = encodeURIComponent(text || '');
+      return digits ? `https://wa.me/${digits}?text=${enc}` : `https://wa.me/?text=${enc}`;
+    }
+    function openWhatsAppNotifyModal(title, buttonsHtml) {
+      showModal(
+        title,
+        `<div class="space-y-3 text-xs">
+          <p class="text-slate-600 leading-relaxed">اضغط على الزر لإرسال إشعار واتساب جاهز مباشرة بالتفاصيل ورابط السيستم:</p>
+          <div class="flex flex-col gap-2">${buttonsHtml}</div>
+        </div>`,
+        `<button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold">إغلاق</button>`
+      );
+    }
+
     function saveState() {
       // Security: Do NOT store employee records or leave requests in localStorage.
       // Only lightweight UI notifications are kept in memory for the current session.
@@ -1164,6 +1432,9 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
       const urlInput = document.getElementById('sb-url-input');
       const keyInput = document.getElementById('sb-key-input');
       if (urlInput && cfg.url) urlInput.value = cfg.url;
+      const waInp = document.getElementById('hr-wa-phone-inp'); if (waInp) waInp.value = state.settings.hr_phone || getHrWhatsAppPhone();
+      const wAr = document.getElementById('hr-welcome-ar'); if (wAr) wAr.value = state.settings.welcome_ar || '';
+      const wEn = document.getElementById('hr-welcome-en'); if (wEn) wEn.value = state.settings.welcome_en || '';
       if (keyInput && cfg.key) keyInput.value = cfg.key;
       if (!cfg.url || !cfg.key || typeof window.supabase === 'undefined') {
         sbConnected = false; updateSyncBadges(); return false;
@@ -1205,7 +1476,7 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
         id: e.id, ar: e.ar, en: e.en || '', pos: e.pos || '', line: e.line || '',
         hire: e.hire || '', dob: e.dob || '', wt: e.wt || 'hq', role: e.role || 'emp',
         managerId: e.managerId || null,
-        isChristian: !!e.isChristian, isDisabled: !!e.isDisabled, isHazardous: !!e.isHazardous,
+        isChristian: !!e.isChristian, isDisabled: !!e.isDisabled, isHazardous: !!e.isHazardous, phone: e.phone || '',
         balanceAdj: Number(e.balanceAdj || 0), isDefaultPass: !!e.isDefaultPass
       }));
       state.empOverrides = {};
@@ -1217,7 +1488,8 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
           isChristian: !!e.isChristian,
           disability: !!e.isDisabled,
           hazardous: !!e.isHazardous,
-          balanceAdj: Number(e.balanceAdj || 0)
+          balanceAdj: Number(e.balanceAdj || 0),
+          phone: e.phone || ''
         };
       });
       state.requests = (Array.isArray(data.requests) ? data.requests : []).map(r => ({
@@ -1231,6 +1503,10 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
         state.holidays = data.holidays.map(h => ({
           date: h.date, name: h.name, scope: (h.name || '').includes('للمسيحيين') ? 'christian' : 'all'
         }));
+      }
+      if (data.settings && typeof data.settings === 'object') {
+        state.settings = { ...state.settings, ...data.settings };
+        if (data.settings.hr_phone) { try { localStorage.setItem(HR_WA_KEY, data.settings.hr_phone); } catch (e) {} }
       }
       if (data.me) {
         state.currentUser = getEmp(data.me.id) || data.me;
@@ -1397,6 +1673,13 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
       else state.activeTab = 'employee';
       renderAppShell();
       showToast(`${state.lang === 'en' ? 'Welcome' : 'مرحباً'} ${empDisplayName(emp)}`);
+      if (!isDefaultPass && getWelcomeMsg()) {
+        setTimeout(() => showModal(
+          state.lang === 'en' ? 'Welcome to MASH Time Off' : 'مرحباً بك في MASH Time Off',
+          `<div class="text-sm text-slate-700 leading-relaxed whitespace-pre-line bg-rose-50/70 border border-rose-100 rounded-xl p-4">${getWelcomeMsg()}</div>`,
+          `<button type="button" onclick="closeModal(); setTimeout(openPhoneConfirmModal, 200);" class="px-4 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold">${state.lang === 'en' ? 'Next: Confirm Phone' : 'التالي: تأكيد رقم الموبايل'}</button>`
+        ), 300);
+      }
       if (isDefaultPass) {
         setTimeout(() => openFirstPasswordPrompt(), 350);
       }
@@ -1439,7 +1722,7 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
       }
       state.currentUser.isDefaultPass = false;
       closeModal();
-      showToast(isEn ? 'Password updated securely!' : 'تم تشفير وتحديث كلمة المرور بنجاح!');
+      showToast(isEn ? 'Password updated securely!' : 'تم تشفير وتحديث كلمة المرور بنجاح!'); setTimeout(openPhoneConfirmModal, 250);
     }
 
     function openChangePasswordModal() {
@@ -1568,9 +1851,15 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
         }
       }
       document.getElementById('emp-banner-title').textContent = `${user.pos} • ${user.line}`;
-      document.getElementById('emp-banner-mgr').innerHTML = mgr
-        ? `<strong>${state.lang === 'en' ? 'Direct Manager:' : 'المدير المباشر:'}</strong> ${empDisplayName(mgr)}`
-        : `<strong>${state.lang === 'en' ? 'Direct Manager:' : 'المدير المباشر:'}</strong> ${state.lang === 'en' ? 'Top Management' : 'الإدارة العليا'}`;
+      const mgrFmt = (m) => {
+        if (!m) return state.lang === 'en' ? 'Top Management' : 'الإدارة العليا';
+        const nm = empDisplayName(m);
+        if (state.lang === 'en') return /^Dr\.?\s/i.test(nm) ? nm : 'Dr. ' + nm;
+        return /^د[\/\.\s]/.test(nm) ? nm : 'د/ ' + nm;
+      };
+      document.getElementById('emp-banner-mgr').innerHTML = `<strong>${state.lang === 'en' ? 'Direct Manager:' : 'المدير المباشر:'}</strong> ${mgrFmt(mgr)}`;
+      const myPhEl = document.getElementById('my-phone-input');
+      if (myPhEl) myPhEl.value = user.phone || '';
 
       const remPct = bal.baseDays > 0 ? Math.round((bal.remainingAnnual / bal.baseDays) * 100) : 0;
       document.getElementById('emp-kpi-grid').innerHTML = `
@@ -1619,6 +1908,7 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
                 <span>${r.startDate} → ${r.endDate}</span>
                 <span><strong class="text-rose-700 tabular-nums">${r.netDays}</strong> ${state.lang === 'en' ? 'working days' : 'يوم عمل'}</span>
                 ${r.attachmentName ? `<span class="text-emerald-700 font-semibold">📎 ${r.attachmentName}</span>` : ''}
+                ${r.hrStatus !== 'approved' ? `<button type="button" onclick="cancelMyRequest('${r.id}')" class="mr-auto text-[11px] font-bold text-rose-600 hover:underline">🗑 ${state.lang === 'en' ? 'Cancel Request' : 'إلغاء الطلب'}</button>` : ''}
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-[11px]">
                 <div class="flex items-center justify-between bg-slate-50 rounded-lg px-2.5 py-1.5">
@@ -1743,7 +2033,8 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
         reason: permInfo ? (permInfo + (reason ? ' - ' + reason : '')) : (reason || '-'), createdAt: REF_DATE,
         managerStatus: mgr ? 'pending' : 'approved',
         managerNote: mgr ? '' : 'اعتماد تلقائي (بدون مدير مباشر)',
-        hrStatus: 'pending', hrNote: '',
+        hrStatus: (mgr && (user.role === 'hr' || (user.line || '').toLowerCase() === 'hr')) ? 'approved' : 'pending',
+        hrNote: (mgr && (user.role === 'hr' || (user.line || '').toLowerCase() === 'hr')) ? 'طلب HR - موافقة المدير المباشر فقط' : '',
         attachmentName: pendingAttachment.name,
         attachmentData: pendingAttachment.data
       };
@@ -1762,6 +2053,14 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
       if (mgr) pushNotification(mgr.id, 'طلب من فريقك', `${user.ar} قدّم ${leaveLabel(type)} (${summaryTxt})`, newReq.id, 'manager');
 
       saveState();
+      const appUrl = window.location.href.split('#')[0];
+      const msgTxt = `السلام عليكم، تم تقديم طلب إجازة جديد على MASH Time Off:\n• الموظف: ${user.ar} (#${user.id})\n• النوع: ${leaveLabel(type)}\n• الفترة: ${newReq.startDate} إلى ${newReq.endDate} (${summaryTxt})\n• السبب: ${newReq.reason || '-'}\n• رابط النظام: ${appUrl}`;
+      const btns = [];
+      if (mgr) {
+        btns.push(`<a href="${makeWhatsAppUrl(mgr.phone, msgTxt)}" target="_blank" rel="noopener" onclick="this.classList.replace('bg-emerald-600','bg-slate-600'); this.innerHTML='✅ تم فتح واتساب لإرسال الطلب للمدير';" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition">📲 إرسال إشعار واتساب للمدير المباشر (${empDisplayName(mgr).split(' ').slice(0,2).join(' ')})</a>`);
+      }
+      btns.push(`<a href="${makeWhatsAppUrl(getHrWhatsAppPhone(), msgTxt)}" target="_blank" rel="noopener" onclick="this.classList.replace('bg-teal-600','bg-slate-600'); this.innerHTML='✅ تم فتح واتساب لإرسال الطلب للـ HR';" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold transition">📲 إرسال إشعار واتساب للـ HR</a>`);
+      setTimeout(() => openWhatsAppNotifyModal('تم إرسال طلبك بنجاح ✅', btns.join('')), 250);
       renderEmployeeView();
       showToast('تم إرسال الطلب للمدير المباشر والـ HR في نفس الوقت!');
     });
@@ -1794,11 +2093,11 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
     function jumpHrAction(target) {
       if (target === 'employees_all') {
         switchHrSubtab('employees');
-        document.getElementById('emp-dir-ent').value = 'all';
+        selectedEntSet.clear(); document.querySelectorAll('.emp-ent-chk').forEach(c => c.checked=false); updateMultiLabel('ent');
         renderEmployeeDirectory();
       } else if (target === 'employees_30') {
         switchHrSubtab('employees');
-        document.getElementById('emp-dir-ent').value = '30plus';
+        selectedEntSet.clear(); selectedEntSet.add('30plus'); document.querySelectorAll('.emp-ent-chk').forEach(c => c.checked = (c.value==='30plus')); updateMultiLabel('ent');
         renderEmployeeDirectory();
       } else if (target === 'pending_hr') {
         switchHrSubtab('approvals');
@@ -1957,6 +2256,10 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
                   <i data-lucide="x" class="w-3.5 h-3.5"></i>
                   <span>${state.lang === "en" ? "Reject" : "رفض"}</span>
                 </button>
+                <button type="button" onclick="deletePendingRequest('${r.id}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition" title="حذف الطلب المعلق">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  <span>${state.lang === "en" ? "Delete" : "حذف"}</span>
+                </button>
               </div>
             ` : `<span class="text-[11px] text-slate-400">تم تسجيل القرار</span>`}
           </div>
@@ -1979,6 +2282,14 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
       if (state.activeTab === 'hr') renderHrView();
       if (state.activeTab === 'manager') renderManagerView();
       showToast(decision === 'approved' ? 'تم تسجيل الموافقة بنجاح' : 'تم رفض الطلب', decision === 'approved' ? 'success' : 'info');
+      const empTarget = getEmp(req.empId);
+      if (empTarget) {
+        const who = actorRole === 'hr' ? 'إدارة الموارد البشرية (HR)' : 'المدير المباشر';
+        const overall = getOverallStatus(req);
+        const statusAr = overall === 'approved' ? 'تمت الموافقة النهائية على طلبك ✅' : (decision === 'rejected' ? 'تم رفض طلبك ❌' : `تمت موافقة ${who} (بانتظار الاعتماد الآخر) ⏳`);
+        const decMsg = `مرحباً ${empTarget.ar}،\n${statusAr}\n• الطلب: ${leaveLabel(req.type)} (${req.startDate} إلى ${req.endDate})\n${note ? '• ملاحظة: ' + note + '\n' : ''}• رابط النظام: ${window.location.href.split('#')[0]}`;
+        openWhatsAppNotifyModal('إبلاغ الموظف عبر واتساب', `<a href="${makeWhatsAppUrl(empTarget.phone, decMsg)}" target="_blank" rel="noopener" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition">📲 إرسال النتيجة لـ ${empTarget.ar} على واتساب</a>`);
+      }
     }
 
     function promptReject(reqId, actorRole) {
@@ -2030,15 +2341,17 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
     // Employee Directory + Edit + Upload Excel/CSV + Add New Employee
     function renderEmployeeDirectory() {
       const q = document.getElementById('emp-dir-search').value.trim().toLowerCase();
-      const line = document.getElementById('emp-dir-line').value;
-      const wt = document.getElementById('emp-dir-wt').value;
-      const ent = document.getElementById('emp-dir-ent').value;
-
       const filtered = getAllBaseEmployees().map(e => getEmp(e.id)).filter(e => {
-        if (line !== 'all' && e.line !== line) return false;
-        if (wt !== 'all' && e.wt !== wt) return false;
-        if (ent === '30plus' && computeEntitlement(e).baseDays < 30) return false;
-        if (q && !e.ar.toLowerCase().includes(q) && !e.en.toLowerCase().includes(q) && !e.id.includes(q)) return false;
+        if (selectedLinesSet.size > 0 && !selectedLinesSet.has((e.line || '').trim())) return false;
+        if (selectedTitlesSet.size > 0 && !selectedTitlesSet.has((e.pos || '').trim())) return false;
+        if (selectedWtSet.size > 0 && !selectedWtSet.has(e.wt)) return false;
+        if (selectedEntSet.size > 0) {
+          const b = computeEntitlement(e).baseDays;
+          const ok30 = selectedEntSet.has('30plus') && b >= 30;
+          const okUnder = selectedEntSet.has('under30') && b < 30;
+          if (!ok30 && !okUnder) return false;
+        }
+        if (q && !e.ar.toLowerCase().includes(q) && !e.en.toLowerCase().includes(q) && !e.id.includes(q) && !(e.pos || '').toLowerCase().includes(q)) return false;
         return true;
       });
 
@@ -2208,18 +2521,123 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
     let selectedMgrTempId = '__NONE__';
     let bulkMgrTempId = '';
 
+    const selectedLinesSet = new Set();
+    const selectedWtSet = new Set();
+    const selectedEntSet = new Set();
+
+    function getMultiSet(kind) {
+      if (kind === 'line') return selectedLinesSet;
+      if (kind === 'wt') return selectedWtSet;
+      return selectedEntSet;
+    }
+
+    function toggleMultiDropdown(menuId, e) {
+      if (e) e.stopPropagation();
+      document.querySelectorAll('.multi-filter-menu, #emp-title-multi-menu').forEach(m => {
+        if (m.id !== menuId) m.classList.add('hidden');
+      });
+      const menu = document.getElementById(menuId);
+      if (menu) menu.classList.toggle('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.multi-filter-wrap') && !e.target.closest('#emp-title-multi-wrap')) {
+        document.querySelectorAll('.multi-filter-menu, #emp-title-multi-menu').forEach(m => m.classList.add('hidden'));
+      }
+    });
+
+    function onMultiChk(kind, val, checked) {
+      const s = getMultiSet(kind);
+      if (checked) s.add(val); else s.delete(val);
+      updateMultiLabel(kind);
+      state.empPage = 1;
+      renderEmployeeDirectory();
+    }
+
+    function selectAllMulti(kind, checked) {
+      const s = getMultiSet(kind);
+      s.clear();
+      document.querySelectorAll(`.emp-${kind}-chk`).forEach(c => {
+        c.checked = checked;
+        if (checked) s.add(c.value);
+      });
+      updateMultiLabel(kind);
+      state.empPage = 1;
+      renderEmployeeDirectory();
+    }
+
+    function updateMultiLabel(kind) {
+      const s = getMultiSet(kind);
+      const lbl = document.getElementById(`emp-${kind}-multi-label`);
+      if (!lbl) return;
+      const isEn = state.lang === 'en';
+      const defaults = {
+        line: isEn ? 'All Departments' : 'كل الأقسام / الخطوط',
+        wt: isEn ? 'All Work Types' : 'كل أنواع الدوام',
+        ent: isEn ? 'All Balances' : 'كل الأرصدة'
+      };
+      const prefixes = {
+        line: isEn ? 'Depts: ' : 'الأقسام: ',
+        wt: isEn ? 'Work: ' : 'الدوام: ',
+        ent: isEn ? 'Balances: ' : 'الأرصدة: '
+      };
+      lbl.textContent = s.size === 0 ? defaults[kind] : (prefixes[kind] + s.size);
+    }
+
+    const selectedTitlesSet = new Set();
+    function toggleTitleDropdown(e) {
+      if (e) e.stopPropagation();
+      const menu = document.getElementById('emp-title-multi-menu');
+      if (menu) menu.classList.toggle('hidden');
+    }
+    document.addEventListener('click', (e) => {
+      const wrap = document.getElementById('emp-title-multi-wrap');
+      const menu = document.getElementById('emp-title-multi-menu');
+      if (wrap && menu && !wrap.contains(e.target)) menu.classList.add('hidden');
+    });
+    function onTitleChkChange(val, checked) {
+      if (checked) selectedTitlesSet.add(val); else selectedTitlesSet.delete(val);
+      updateTitleMultiLabel();
+      state.empPage = 1;
+      renderEmployeeDirectory();
+    }
+    function selectAllTitles(checked) {
+      if (!checked) selectedTitlesSet.clear();
+      else document.querySelectorAll('.emp-title-chk').forEach(c => selectedTitlesSet.add(c.value));
+      document.querySelectorAll('.emp-title-chk').forEach(c => { c.checked = checked; });
+      updateTitleMultiLabel();
+      state.empPage = 1;
+      renderEmployeeDirectory();
+    }
+    function updateTitleMultiLabel() {
+      const lbl = document.getElementById('emp-title-multi-label');
+      if (!lbl) return;
+      if (selectedTitlesSet.size === 0) lbl.textContent = state.lang === 'en' ? 'All Job Titles' : 'كل المسميات الوظيفية';
+      else lbl.textContent = (state.lang === 'en' ? 'Titles: ' : 'المسميات: ') + selectedTitlesSet.size;
+    }
+
     function refreshLineDropdown(allEmps) {
       const all = allEmps || getAllBaseEmployees().map(e => getEmp(e.id));
-      const lineSel = document.getElementById('emp-dir-line');
-      if (!lineSel) return;
-      const prevVal = lineSel.value || 'all';
-      lineSel.innerHTML = '<option value="all">كل الأقسام / الخطوط</option>';
-      [...new Set(all.map(e => e.line))].sort().forEach(l => {
-        const opt = document.createElement('option');
-        opt.value = l; opt.textContent = l;
-        lineSel.appendChild(opt);
-      });
-      lineSel.value = [...lineSel.options].some(o => o.value === prevVal) ? prevVal : 'all';
+      const lineList = document.getElementById('emp-line-multi-list');
+      if (lineList) {
+        const lines = [...new Set(all.map(e => (e.line || '').trim()).filter(Boolean))].sort();
+        lineList.innerHTML = lines.map(l => {
+          const safe = l.replace(/"/g, '&quot;');
+          const chk = selectedLinesSet.has(l) ? 'checked' : '';
+          return `<label class="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="emp-line-chk rounded text-rose-600" value="${safe}" ${chk} onchange="onMultiChk('line', this.value, this.checked)" /><span class="truncate">${l}</span></label>`;
+        }).join('');
+        updateMultiLabel('line');
+      }
+      const titleList = document.getElementById('emp-title-multi-list');
+      if (titleList) {
+        const titles = [...new Set(all.map(e => (e.pos || '').trim()).filter(Boolean))].sort();
+        titleList.innerHTML = titles.map(t => {
+          const safe = t.replace(/"/g, '&quot;');
+          const chk = selectedTitlesSet.has(t) ? 'checked' : '';
+          return `<label class="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="emp-title-chk rounded text-rose-600" value="${safe}" ${chk} onchange="onTitleChkChange(this.value, this.checked)" /><span class="truncate">${t}</span></label>`;
+        }).join('');
+        updateTitleMultiLabel();
+      }
     }
 
     function toggleEmpSelect(id, checked) {
@@ -2285,9 +2703,15 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
             </div>
 
           </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">${state.lang === 'en' ? 'Password (Set / Reset)' : 'كلمة المرور (تعيين / إعادة ضبط)'}</label>
-            <input id="ov-pass" type="text" value="" placeholder="اتركه فارغاً أو اكتب 1234 لإعادة التعيين" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">${state.lang === 'en' ? 'WhatsApp / Mobile Number' : 'رقم الموبايل / واتساب'}</label>
+              <input id="ov-phone" type="tel" value="${emp.phone || ''}" placeholder="010xxxxxxxx" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white" dir="ltr" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">${state.lang === 'en' ? 'Password (Set / Reset)' : 'كلمة المرور (تعيين / إعادة ضبط)'}</label>
+              <input id="ov-pass" type="text" value="" placeholder="اتركه فارغاً أو اكتب 1234 لإعادة التعيين" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white" />
+            </div>
           </div>
           <div>
             <label class="block font-bold text-slate-700 mb-1">${state.lang === 'en' ? 'Manual Balance Adjustment / Carryover (+ or - days)' : 'تعديل الرصيد يدوياً / رصيد مرحّل (+ أو - أيام)'}</label>
@@ -2389,10 +2813,13 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
         balanceAdj: parseInt(document.getElementById('ov-bal-adj').value || '0', 10) || 0,
         disability: document.getElementById('ov-disability').checked,
         hazardous: document.getElementById('ov-hazardous').checked,
-        isChristian: document.getElementById('ov-christian').checked
+        isChristian: document.getElementById('ov-christian').checked,
+        phone: (document.getElementById('ov-phone') ? document.getElementById('ov-phone').value.trim() : '')
       };
       if (sbClient && getSessionToken()) {
         const patch = {
+          ...(pos ? { pos } : {}),
+          ...(line ? { line } : {}),
           wt,
           managerId: selectedMgrTempId || '__NONE__',
           role: document.getElementById('ov-role').value,
@@ -2400,6 +2827,7 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
           isDisabled: document.getElementById('ov-disability').checked,
           isHazardous: document.getElementById('ov-hazardous').checked,
           isChristian: document.getElementById('ov-christian').checked,
+          phone: (document.getElementById('ov-phone') ? document.getElementById('ov-phone').value.trim() : ''),
           ...(newPass ? { password: newPass } : {})
         };
         sbClient.rpc('app_hr_update_employee', { p_token: getSessionToken(), p_emp_id: empId, p_patch: patch }).then(({ error, data }) => {
@@ -2588,7 +3016,7 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
 
       if (kind === 'requests') {
         filename = 'mash_leave_requests.csv';
-        rows.push(['RequestID', 'OdooCode', 'Name', 'Title', 'Line', 'Type', 'StartDate', 'EndDate', 'NetDays', 'ManagerStatus', 'HRStatus', 'FinalStatus']);
+        rows.push(['RequestID', 'OdooCode', 'Name', 'Title', 'Line', 'DirectManagerCode', 'DirectManager', 'Phone', 'Type', 'StartDate', 'EndDate', 'NetDays', 'ManagerStatus', 'HRStatus', 'FinalStatus']);
         state.requests.forEach(r => {
           const emp = getEmp(r.empId);
           if (!emp) return;
@@ -2599,15 +3027,15 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
           if (status === 'pending' && (ov === 'approved' || ov === 'rejected')) return;
           if (from && r.startDate < from) return;
           if (to && r.endDate > to) return;
-          rows.push([r.id, emp.id, `"${emp.ar}"`, `"${emp.pos}"`, `"${emp.line}"`, r.type, r.startDate, r.endDate, r.netDays, r.managerStatus, r.hrStatus, ov]);
+          const _m = getDirectManager(emp); rows.push([r.id, emp.id, `"${emp.ar}"`, `"${emp.pos}"`, `"${emp.line}"`, _m ? _m.id : "", _m ? `"${_m.ar}"` : "", emp.phone || "", r.type, r.startDate, r.endDate, r.netDays, r.managerStatus, r.hrStatus, ov]);
         });
       } else {
         filename = 'mash_employee_balances.csv';
-        rows.push(['OdooCode', 'ArabicName', 'EnglishName', 'Title', 'Line', 'HiringDate', 'WorkType', 'Entitlement', 'Used', 'Remaining']);
+        rows.push(['OdooCode', 'ArabicName', 'EnglishName', 'Title', 'Line', 'DirectManagerCode', 'DirectManager', 'Phone', 'HiringDate', 'WorkType', 'Entitlement', 'Used', 'Remaining']);
         getAllBaseEmployees().map(e => getEmp(e.id)).forEach(emp => {
           if (line !== 'all' && emp.line !== line) return;
           const bal = computeEmployeeBalances(emp);
-          rows.push([emp.id, `"${emp.ar}"`, `"${emp.en}"`, `"${emp.pos}"`, `"${emp.line}"`, emp.hire || '', emp.wt, bal.baseDays, bal.usedAnnual, bal.remainingAnnual]);
+          const _m = getDirectManager(emp); rows.push([emp.id, `"${emp.ar}"`, `"${emp.en}"`, `"${emp.pos}"`, `"${emp.line}"`, _m ? _m.id : "", _m ? `"${_m.ar}"` : "", emp.phone || "", emp.hire || '', emp.wt, bal.baseDays, bal.usedAnnual, bal.remainingAnnual]);
         });
       }
 
@@ -2713,6 +3141,34 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
     applyLanguage();
     lucide.createIcons();
     initSupabase();
+  </script>
+  <script>
+    (function initVantaWaves() {
+      function start() {
+        try {
+          if (typeof VANTA === 'undefined' || !VANTA.WAVES) return;
+          if (window._vantaEffect && window._vantaEffect.destroy) window._vantaEffect.destroy();
+          window._vantaEffect = VANTA.CLOUDS({
+            el: '#vanta-bg',
+            mouseControls: true,
+            touchControls: true,
+            gyroControls: false,
+            minHeight: 200.0,
+            minWidth: 200.0,
+            backgroundColor: 0xffffff,
+            skyColor: 0x68b8d7,
+            cloudColor: 0xadc1de,
+            cloudShadowColor: 0x183550,
+            sunColor: 0xff9919,
+            sunGlareColor: 0xff6633,
+            sunlightColor: 0xff9933,
+            speed: 1.0
+          });
+        } catch (e) {}
+      }
+      if (document.readyState === 'complete') start();
+      else window.addEventListener('load', start);
+    })();
   </script>
 </body>
 </html>
