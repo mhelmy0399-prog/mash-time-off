@@ -1239,14 +1239,8 @@
       state.user = null;
       state.demoMode = false;
       lsDel(TOKEN_KEY);
-      const lv = document.getElementById('login-view');
-      const av = document.getElementById('app-view');
-      av.classList.add('hidden');
-      av.style.display = 'none';
-      lv.classList.remove('hidden');
-      lv.style.display = 'flex';
-      document.getElementById('login-pass').value = '';
-      initVanta();
+      try { Object.keys(sessionStorage).forEach(k => { if (k.startsWith('mash_portal_welcome_seen_v1_') || k.startsWith('mash_leave_welcome_seen_v1_')) sessionStorage.removeItem(k); }); } catch (e) {}
+      window.location.href = 'index.html';
     }
 
     // ============================================================

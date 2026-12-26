@@ -1808,9 +1808,8 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
       state.requests = [];
       state.empOverrides = {};
       state.currentUser = null;
-      document.getElementById('app-view').classList.add('hidden');
-      document.getElementById('login-view').classList.remove('hidden');
-      loginSearch.value = '';
+      try { Object.keys(sessionStorage).forEach(k => { if (k.startsWith('mash_portal_welcome_seen_v1_') || k.startsWith('mash_leave_welcome_seen_v1_')) sessionStorage.removeItem(k); }); } catch (e) {}
+      window.location.href = 'index.html';
     }
 
     // App Shell

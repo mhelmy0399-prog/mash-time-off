@@ -221,7 +221,7 @@
       </div>
 
       <p class="text-[11px] text-center text-slate-400 font-semibold mt-6" data-i18n="login_footer">
-        سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v2.7
+        سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v2.9
       </p>
     </div>
   </section>
@@ -484,7 +484,7 @@
         login_btn: 'دخول إلى النظام',
         logging_in: 'جاري الدخول...',
         forgot_code: 'مش عارف كودك؟ ابحث بالاسم',
-        login_footer: 'سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v2.7',
+        login_footer: 'سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v2.9',
         hub_header_sub: 'إدارة الموارد البشرية • ماش بريمير',
         logout: 'خروج',
         welcome_badge: 'مرحباً بك في البوابة الموحدة',
@@ -557,7 +557,7 @@
         login_btn: 'Sign in to System',
         logging_in: 'Signing in...',
         forgot_code: 'Forgot your code? Search by name',
-        login_footer: 'Sign in once and choose any HR app inside • v2.7',
+        login_footer: 'Sign in once and choose any HR app inside • v2.9',
         hub_header_sub: 'Human Resources • MASH Premiere',
         logout: 'Sign Out',
         welcome_badge: 'Welcome to the Unified Portal',
@@ -894,7 +894,7 @@
         localStorage.setItem(TOKEN_KEY, res.token);
         let st = null;
         try { st = await rpc('app_get_state', { p_token: res.token }); } catch (e2) {}
-        const u = (st && st.user) || res.user || { id: code, ar: code, en: code };
+        const u = (st && (st.me || st.user)) || res.user || { id: code, ar: code, en: code };
         showHub(u);
       } catch (e) {
         const msg = (e && (e.message || e.error_description)) ? (e.message || e.error_description) : String(e || '');
@@ -977,8 +977,9 @@
       if (tok) {
         try {
           const st = await rpc('app_get_state', { p_token: tok });
-          if (st && st.ok && st.user) {
-            showHub(st.user);
+          const me = st && (st.me || st.user);
+          if (st && st.ok && me) {
+            showHub(me);
             return;
           }
           if (st && st.ok === false) {
