@@ -82,8 +82,26 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="MASH HR" />
+  <style id="sso-guard-style">
+    html.sso-checking #login-view { display: none !important; }
+    html.sso-checking #sso-loader { display: flex !important; }
+  </style>
+  <script>
+    try {
+      if (localStorage.getItem('mash_secure_token_v1')) {
+        document.documentElement.classList.add('sso-checking');
+      }
+    } catch (e) {}
+  </script>
 </head>
 <body class="min-h-screen antialiased">
+  <div id="sso-loader" style="display:none" class="fixed inset-0 z-50 bg-slate-100/95 items-center justify-center p-6">
+    <div class="bg-white rounded-3xl shadow-xl border border-slate-100 px-8 py-7 flex flex-col items-center gap-3 text-center">
+      <div class="w-10 h-10 rounded-full border-4 border-rose-100 border-t-rose-600 animate-spin"></div>
+      <div class="text-sm font-extrabold text-slate-800" id="sso-loader-lbl">جاري فتح الإجازات...</div>
+    </div>
+  </div>
+
 
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-sm"></div>
@@ -1461,6 +1479,7 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
           const restored = await syncFromSupabase(false);
           if (restored && state.currentUser) {
             document.getElementById('login-view').classList.add('hidden');
+            document.documentElement.classList.remove('sso-checking');
             document.getElementById('app-view').classList.remove('hidden');
             if (state.currentUser.role === 'hr') state.activeTab = 'hr';
             else if (state.currentUser.role === 'manager') state.activeTab = 'manager';
@@ -1475,8 +1494,9 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
             }
           }
         }
+        document.documentElement.classList.remove('sso-checking');
         return true;
-      } catch (e) { sbConnected = false; updateSyncBadges(); return false; }
+      } catch (e) { document.documentElement.classList.remove('sso-checking'); sbConnected = false; updateSyncBadges(); return false; }
     }
 
     async function saveSupabaseConfig() {

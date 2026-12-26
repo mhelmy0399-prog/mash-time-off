@@ -112,8 +112,26 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="MASH HR" />
+  <style id="sso-guard-style">
+    html.sso-checking #login-view { display: none !important; }
+    html.sso-checking #sso-loader { display: flex !important; }
+  </style>
+  <script>
+    try {
+      if (localStorage.getItem('mash_secure_token_v1')) {
+        document.documentElement.classList.add('sso-checking');
+      }
+    } catch (e) {}
+  </script>
 </head>
 <body>
+  <div id="sso-loader" style="display:none" class="fixed inset-0 z-50 bg-slate-100/95 items-center justify-center p-6">
+    <div class="bg-white rounded-3xl shadow-xl border border-slate-100 px-8 py-7 flex flex-col items-center gap-3 text-center">
+      <div class="w-10 h-10 rounded-full border-4 border-emerald-100 border-t-emerald-600 animate-spin"></div>
+      <div class="text-sm font-extrabold text-slate-800" id="sso-loader-lbl">جاري فتح البصمة...</div>
+    </div>
+  </div>
+
 
   <!-- Toast Stack -->
   <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[120] flex flex-col gap-2 w-[92vw] max-w-md pointer-events-none"></div>
@@ -2667,5 +2685,6 @@
       });
     })();
   </script>
+<script>setTimeout(function(){document.documentElement.classList.remove('sso-checking');},4500);</script>
 </body>
 </html>

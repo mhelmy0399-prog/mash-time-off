@@ -79,8 +79,95 @@
       box-shadow: 0 14px 30px rgba(4, 120, 87, 0.30);
     }
   </style>
+  <style id="sso-guard-style">
+    html.sso-checking #login-view { display: none !important; }
+    html.sso-checking #sso-loader { display: flex !important; }
+  </style>
+  <script>
+    try {
+      if (localStorage.getItem('mash_secure_token_v1')) {
+        document.documentElement.classList.add('sso-checking');
+      }
+    } catch (e) {}
+  </script>
+  <style id="mash-motion-style">
+    .mash-motion-bg {
+      position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+      background: linear-gradient(135deg, #e8f1fb 0%, #f5f8fc 45%, #e3eef9 100%);
+    }
+    .mash-orb {
+      position: absolute; border-radius: 50%; filter: blur(65px); opacity: 0.50;
+      will-change: transform;
+      animation: mashFloatOrb 18s ease-in-out infinite alternate;
+    }
+    .mash-orb-1 {
+      width: 420px; height: 420px; top: -120px; right: -80px;
+      background: radial-gradient(circle, #1e73be 0%, #0f4c81 70%);
+      animation-duration: 16s;
+    }
+    .mash-orb-2 {
+      width: 360px; height: 360px; bottom: -100px; left: -60px;
+      background: radial-gradient(circle, #38bdf8 0%, #0ea5e9 70%);
+      opacity: 0.40;
+      animation-duration: 21s; animation-direction: alternate-reverse;
+    }
+    .mash-orb-3 {
+      width: 280px; height: 280px; top: 38%; left: 32%;
+      background: radial-gradient(circle, #fb7185 0%, #e11d48 75%);
+      opacity: 0.16;
+      animation-duration: 24s;
+    }
+    @keyframes mashFloatOrb {
+      0%   { transform: translate3d(0, 0, 0) scale(1); }
+      50%  { transform: translate3d(45px, 35px, 0) scale(1.08); }
+      100% { transform: translate3d(-35px, 60px, 0) scale(0.95); }
+    }
+    #hub-view { position: relative; z-index: 10; background: transparent !important; }
+    #hub-view .app-card,
+    #hub-view a.glass-card,
+    #hub-view div.glass-card {
+      transition: transform 0.28s cubic-bezier(.22,1,.36,1), box-shadow 0.28s ease;
+    }
+    #hub-view a:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 24px 50px -18px rgba(15, 76, 129, 0.28);
+    }
+    button#login-btn,
+    #welcome-modal button[onclick="closeWelcomeModal()"],
+    #cp-save-btn,
+    #fp-save-btn {
+      position: relative; overflow: hidden;
+      transition: transform 0.18s ease, box-shadow 0.25s ease;
+    }
+    button#login-btn::after,
+    #welcome-modal button[onclick="closeWelcomeModal()"]::after,
+    #cp-save-btn::after,
+    #fp-save-btn::after {
+      content: "";
+      position: absolute; top: 0; left: -120%; width: 70%; height: 100%;
+      background: linear-gradient(120deg, transparent, rgba(255,255,255,0.42), transparent);
+      transform: skewX(-22deg);
+    }
+    button#login-btn:hover::after,
+    #welcome-modal button[onclick="closeWelcomeModal()"]:hover::after,
+    #cp-save-btn:hover::after,
+    #fp-save-btn:hover::after {
+      animation: mashShimmerSweep 0.75s ease forwards;
+    }
+    @keyframes mashShimmerSweep {
+      0% { left: -120%; }
+      100% { left: 160%; }
+    }
+  </style>
 </head>
 <body>
+  <div id="sso-loader" style="display:none" class="fixed inset-0 z-40 bg-slate-100/95 backdrop-blur-sm items-center justify-center p-6">
+    <div class="bg-white rounded-3xl shadow-xl border border-slate-100 px-8 py-7 flex flex-col items-center gap-3 text-center">
+      <div class="w-10 h-10 rounded-full border-4 border-mash-100 border-t-mash-700 animate-spin"></div>
+      <div class="text-sm font-extrabold text-mash-900" data-i18n="sso_loading">جاري فتح البوابة...</div>
+    </div>
+  </div>
+
   <div id="vanta-bg"></div>
 
   <!-- Toast -->
@@ -134,7 +221,7 @@
       </div>
 
       <p class="text-[11px] text-center text-slate-400 font-semibold mt-6" data-i18n="login_footer">
-        سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v2.5
+        سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v2.7
       </p>
     </div>
   </section>
@@ -157,6 +244,10 @@
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="openChangePassModal()" class="px-2.5 sm:px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-extrabold transition flex items-center gap-1.5">
+            <span>🔑</span>
+            <span class="hidden sm:inline" data-i18n="cp_btn">كلمة المرور</span>
+          </button>
           <button type="button" onclick="toggleLang()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold transition">
             <span class="lang-btn-label">EN</span>
           </button>
@@ -268,6 +359,33 @@
     </div>
   </div>
 
+  <!-- Manual Change Password Modal (Apps Hub) -->
+  <div id="change-pass-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-100">
+      <div class="bg-gradient-to-l from-mash-900 to-mash-700 px-6 py-4 text-white flex items-start justify-between gap-3">
+        <div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold mb-1.5" data-i18n="fp_badge">تأمين الحساب</span>
+          <h3 class="text-base font-black leading-snug" data-i18n="cp_title">تغيير كلمة المرور</h3>
+        </div>
+        <button type="button" onclick="closeChangePassModal()" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold shrink-0">✕</button>
+      </div>
+      <div class="p-6 space-y-3.5">
+        <div>
+          <label class="block text-xs font-extrabold text-slate-700 mb-1" data-i18n="cp_old_lbl">كلمة المرور الحالية</label>
+          <input id="cp-old-pass" type="password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-mash-500/30" data-i18n-placeholder="cp_old_ph" placeholder="أدخل كلمة المرور الحالية..." />
+        </div>
+        <div>
+          <label class="block text-xs font-extrabold text-slate-700 mb-1" data-i18n="fp_label">كلمة المرور الجديدة (4 أحرف على الأقل)</label>
+          <input id="cp-new-pass" type="password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-mash-500/30" data-i18n-placeholder="fp_ph" placeholder="أدخل كلمة المرور الجديدة..." />
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="closeChangePassModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition" data-i18n="cp_cancel">إلغاء</button>
+          <button type="button" id="cp-save-btn" onclick="saveManualChangePassword()" class="flex-1 py-2.5 rounded-xl bg-mash-900 hover:bg-mash-800 text-white text-xs font-extrabold shadow-lg shadow-mash-900/20 transition" data-i18n="fp_save">حفظ كلمة المرور الجديدة</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- First-Time Default Password Modal -->
   <div id="first-pass-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-100">
@@ -366,7 +484,7 @@
         login_btn: 'دخول إلى النظام',
         logging_in: 'جاري الدخول...',
         forgot_code: 'مش عارف كودك؟ ابحث بالاسم',
-        login_footer: 'سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v2.5',
+        login_footer: 'سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v2.7',
         hub_header_sub: 'إدارة الموارد البشرية • ماش بريمير',
         logout: 'خروج',
         welcome_badge: 'مرحباً بك في البوابة الموحدة',
@@ -398,7 +516,7 @@
         wm_sub: 'منظومة الموارد البشرية لشركة ماش بريمير',
         wm_intro: 'يمكنك من هنا الدخول إلى جميع خدمات الموارد البشرية بحساب واحد. قبل ما تبدأ، اتأكد من النقاط السريعة دي:',
         wm_t1: 'تغيير كلمة المرور:',
-        wm_d1: 'إذا كانت دي أول مرة تدخل فيها، غيّر كلمة المرور الافتراضية فوراً لحماية حسابك.',
+        wm_d1: 'تقدر تغيّر كلمة المرور في أي وقت من زر «كلمة المرور» أعلى صفحة التطبيقات، ولو داخل بالباسورد الافتراضي (1234) غيّره فوراً لحماية حسابك.',
         wm_t2: 'نظام الإجازات والأذونات:',
         wm_d2: 'قدّم طلباتك وتابع رصيدك وحالة موافقة المدير والـ HR لحظة بلحظة.',
         wm_t3: 'البصمة والحضور:',
@@ -418,7 +536,15 @@
         fp_saving: 'جاري الحفظ...',
         fp_err_short: 'اكتب كلمة مرور جديدة (4 أحرف على الأقل وغير 1234).',
         fp_err_fail: 'تعذر تحديث كلمة المرور، حاول مرة أخرى.',
-        fp_ok: 'تم تحديث كلمة المرور بنجاح!'
+        fp_ok: 'تم تحديث كلمة المرور بنجاح!',
+        sso_loading: 'جاري فتح البوابة...',
+        cp_btn: 'كلمة المرور',
+        cp_title: 'تغيير كلمة المرور',
+        cp_old_lbl: 'كلمة المرور الحالية',
+        cp_old_ph: 'أدخل كلمة المرور الحالية...',
+        cp_cancel: 'إلغاء',
+        cp_err_empty: 'اكتب كلمة المرور الحالية والجديدة.',
+        cp_err_old: 'كلمة المرور الحالية غير صحيحة أو تعذر التحديث.'
       },
       en: {
         portal_badge: 'Unified Employee Portal',
@@ -431,7 +557,7 @@
         login_btn: 'Sign in to System',
         logging_in: 'Signing in...',
         forgot_code: 'Forgot your code? Search by name',
-        login_footer: 'Sign in once and choose any HR app inside • v2.5',
+        login_footer: 'Sign in once and choose any HR app inside • v2.7',
         hub_header_sub: 'Human Resources • MASH Premiere',
         logout: 'Sign Out',
         welcome_badge: 'Welcome to the Unified Portal',
@@ -463,7 +589,7 @@
         wm_sub: 'Unified Human Resources System — MASH Premiere',
         wm_intro: 'Access all HR services from one place with a single sign-in. Here are a few quick tips before you start:',
         wm_t1: 'Change your password:',
-        wm_d1: 'If this is your first login, update the default password right away to keep your account secure.',
+        wm_d1: 'You can change your password anytime from the Password button in the top bar. If you are using the default password (1234), update it right away.',
         wm_t2: 'Time Off & Permissions:',
         wm_d2: 'Submit leave or permission requests and track your balance and manager/HR approvals in real time.',
         wm_t3: 'Live Attendance:',
@@ -483,7 +609,15 @@
         fp_saving: 'Saving...',
         fp_err_short: 'Please enter a new password (at least 4 characters, not 1234).',
         fp_err_fail: 'Could not update password. Please try again.',
-        fp_ok: 'Password updated successfully!'
+        fp_ok: 'Password updated successfully!',
+        sso_loading: 'Opening portal...',
+        cp_btn: 'Password',
+        cp_title: 'Change Password',
+        cp_old_lbl: 'Current Password',
+        cp_old_ph: 'Enter current password...',
+        cp_cancel: 'Cancel',
+        cp_err_empty: 'Please enter both current and new passwords.',
+        cp_err_old: 'Current password is incorrect or update failed.'
       }
     };
 
@@ -644,7 +778,40 @@
       if (m) m.classList.add('hidden');
     }
 
+    function openChangePassModal() {
+      const m = document.getElementById('change-pass-modal');
+      if (m) m.classList.remove('hidden');
+      setTimeout(() => document.getElementById('cp-old-pass')?.focus(), 80);
+    }
+    function closeChangePassModal() {
+      const m = document.getElementById('change-pass-modal');
+      if (m) m.classList.add('hidden');
+    }
+    async function saveManualChangePassword() {
+      const oldP = (document.getElementById('cp-old-pass')?.value || '').trim();
+      const newP = (document.getElementById('cp-new-pass')?.value || '').trim();
+      if (!oldP || !newP) { showToast(t('cp_err_empty'), 'error'); return; }
+      if (newP.length < 4 || newP === '1234') { showToast(t('fp_err_short'), 'error'); return; }
+      const tok = localStorage.getItem(TOKEN_KEY) || '';
+      const btn = document.getElementById('cp-save-btn');
+      if (btn) { btn.disabled = true; btn.textContent = t('fp_saving'); }
+      try {
+        const res = await rpc('app_change_password', { p_token: tok, p_old: oldP, p_new: newP });
+        if (!res || !res.ok) { showToast(t('cp_err_old'), 'error'); return; }
+        if (currentUser) currentUser.isDefaultPass = false;
+        document.getElementById('cp-old-pass').value = '';
+        document.getElementById('cp-new-pass').value = '';
+        closeChangePassModal();
+        showToast(t('fp_ok'), 'info');
+      } catch (e) {
+        showToast(t('cp_err_old'), 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = t('fp_save'); }
+      }
+    }
+
     function showHub(user) {
+      document.documentElement.classList.remove('sso-checking');
       currentUser = user;
       document.getElementById('login-view').classList.add('hidden');
       document.getElementById('hub-view').classList.remove('hidden');
@@ -807,16 +974,19 @@
       initVanta();
 
       const tok = localStorage.getItem(TOKEN_KEY);
-      if (tok && sb) {
+      if (tok) {
         try {
           const st = await rpc('app_get_state', { p_token: tok });
           if (st && st.ok && st.user) {
             showHub(st.user);
             return;
           }
-          localStorage.removeItem(TOKEN_KEY);
+          if (st && st.ok === false) {
+            localStorage.removeItem(TOKEN_KEY);
+          }
         } catch (e) {}
       }
+      document.documentElement.classList.remove('sso-checking');
     });
 
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
