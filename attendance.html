@@ -225,10 +225,10 @@
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          <a href="index.html" class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl bg-mash-700 hover:bg-mash-800 text-white text-xs font-bold shadow-sm transition shrink-0">
-            <span>🗓️</span>
-            <span class="hidden sm:inline">نظام الإجازات</span>
-            <span class="sm:hidden">الإجازات</span>
+          <a href="index.html" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow-sm transition shrink-0">
+            <span>🏠</span>
+            <span class="hidden sm:inline" id="att-portal-lbl">الرئيسية</span>
+            <span class="sm:hidden" id="att-portal-lbl-m">البوابة</span>
           </a>
           <button type="button" onclick="refreshAll()" title="تحديث" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">↻</button>
           <button id="app-lang-btn" type="button" onclick="toggleLang()" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">EN</button>
@@ -2577,6 +2577,95 @@
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
     }
+  </script>
+  <script>
+    (function(){
+      const MAP_AR_EN = {
+        '🚗 بصمة مأمورية (خارج نطاق الـ 20 م)': '🚗 Mission Punch (Outside 20m)',
+        'تُرسل للمدير للاعتماد': 'Sent to manager for approval',
+        'حضور مأمورية': 'Mission Check-In',
+        'انصراف مأمورية': 'Mission Check-Out',
+        'تفعيل تنبيهات الحضور والانصراف (9 ص – 5 م)': 'Enable Shift Alerts (9 AM – 5 PM)',
+        'تنبيهات الحضور والانصراف مفعّلة (9 ص – 5 م) ✓': 'Shift Alerts Enabled (9 AM – 5 PM) ✓',
+        '🛡️ حماية الجهاز والبصمة': '🛡️ Device & Biometric Protection',
+        'تفعيل بصمة الموبايل / الوجه (مجاني)': 'Enable Phone Biometric / Face ID (Free)',
+        'بصمة الموبايل / الوجه مفعّلة ✓': 'Phone Biometric / Face ID Enabled ✓',
+        'بصمة الموبايل تعمل تلقائياً عند فتح الرابط (HTTPS)': 'Phone biometric activates over HTTPS',
+        'مربوط بهذا الجهاز ✓': 'Bound to This Device ✓',
+        'سيُربط بأول بصمة': 'Binds on First Punch',
+        'جهاز غير مطابق ✕': 'Device Mismatch ✕',
+        'كل حساب يُربط بجهاز واحد فقط، ويُمنع تسجيل أكتر من موظف من نفس الموبايل في نفس اليوم.': 'Each account binds to one device, and only one employee can punch per device per day.',
+        'زرار البصمة يفتح تلقائياً بمجرد دخولك داخل نطاق الشركة.': 'Punch buttons unlock automatically once you are inside the allowed radius.',
+        '🛡️ الأجهزة المربوطة والحماية ضد التلاعب': '🛡️ Bound Devices & Anti-Tampering',
+        'مفعّلة': 'Active',
+        'كل موظف مربوط بموبايل واحد. لو موظف غيّر موبايله، اضغط «فك الربط» ليتمكن من ربط جهازه الجديد.': 'Each employee is bound to one phone. Click Unbind if someone replaces their device.',
+        'فك الربط': 'Unbind',
+        'المواقع المسجلة': 'Saved Locations',
+        'كل سجلات البصمة': 'All Attendance Logs',
+        '⬇ تصدير CSV': '⬇ Export CSV',
+        'كل الأنواع': 'All Types',
+        'حضور فقط': 'Check-In Only',
+        'انصراف فقط': 'Check-Out Only',
+        'مقر الشركة': 'Company Office',
+        'نطاق مسموح (20 م)': 'Allowed Radius (20m)',
+        'موقعك اللايف': 'Your Live Location',
+        'الكود': 'Code',
+        'الموظف': 'Employee',
+        'النوع': 'Type',
+        'التاريخ والوقت': 'Date & Time',
+        'الفرع': 'Location',
+        'المسافة / الحد': 'Distance / Limit',
+        'دقة GPS': 'GPS Accuracy',
+        'ملاحظة': 'Note',
+        'حذف': 'Delete',
+        'الجهاز المربوط': 'Bound Device',
+        'بصمة الموبايل': 'Biometrics',
+        'آخر ظهور': 'Last Seen'
+      };
+      const MAP_EN_AR = {};
+      Object.keys(MAP_AR_EN).forEach(k => { MAP_EN_AR[MAP_AR_EN[k]] = k; });
+
+      function translateExtra(lang) {
+        const lbl = document.getElementById('att-portal-lbl');
+        const lblM = document.getElementById('att-portal-lbl-m');
+        if (lbl) lbl.textContent = (lang === 'en') ? 'Portal' : 'الرئيسية';
+        if (lblM) lblM.textContent = (lang === 'en') ? 'Home' : 'البوابة';
+
+        const dict = (lang === 'en') ? MAP_AR_EN : MAP_EN_AR;
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+        let n;
+        while ((n = walker.nextNode())) {
+          const v = n.nodeValue && n.nodeValue.trim();
+          if (v && dict[v]) {
+            n.nodeValue = n.nodeValue.replace(v, dict[v]);
+          }
+        }
+        // Placeholders
+        const noteEl = document.getElementById('punch-note');
+        if (noteEl) noteEl.placeholder = (lang === 'en') ? 'e.g. Shift start / Client visit' : 'مثال: بداية الشيفت / خروج مأمورية';
+        const sEl = document.getElementById('admin-search');
+        if (sEl) sEl.placeholder = (lang === 'en') ? 'Search name or code...' : 'بحث بالاسم أو الكود...';
+        const dEl = document.getElementById('admin-device-search');
+        if (dEl) dEl.placeholder = (lang === 'en') ? 'Search employee...' : 'بحث بكود أو اسم الموظف...';
+      }
+
+      const origApply = window.applyLang;
+      if (typeof origApply === 'function') {
+        window.applyLang = function(lang) {
+          origApply.apply(this, arguments);
+          try {
+            localStorage.setItem('mash_hr_lang_v1', lang);
+            localStorage.setItem('mash_leave_lang', lang);
+          } catch(e){}
+          translateExtra(lang);
+        };
+      }
+
+      window.addEventListener('DOMContentLoaded', () => {
+        const shared = localStorage.getItem('mash_hr_lang_v1') || localStorage.getItem('mash_att_lang_v1') || 'ar';
+        if (typeof window.applyLang === 'function') window.applyLang(shared);
+      });
+    })();
   </script>
 </body>
 </html>
