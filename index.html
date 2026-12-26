@@ -494,7 +494,7 @@
       btn.disabled = true;
       btn.textContent = t('logging_in');
       try {
-        const res = await rpc('app_login', { p_id: code, p_password: pass });
+        const res = await rpc('app_login', { p_id: code, p_pass: pass });
         if (!res || !res.ok || !res.token) {
           showToast(t('err_invalid'), 'error');
           return;
@@ -539,7 +539,7 @@
       }
       box.innerHTML = `<div class="text-xs text-slate-400 font-bold p-2">...</div>`;
       try {
-        const res = await rpc('app_find_code', { p_query: q });
+        const res = await rpc('app_lookup_code', { p_query: q });
         const list = (res && res.results) || (Array.isArray(res) ? res : []);
         if (!list.length) {
           box.innerHTML = `<div class="text-xs text-slate-500 font-bold p-2">${t('err_lookup_none')}</div>`;
