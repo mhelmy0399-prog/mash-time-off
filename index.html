@@ -332,7 +332,7 @@
         login_btn: 'Sign in to System',
         logging_in: 'Signing in...',
         forgot_code: 'Forgot your code? Search by name',
-        login_footer: 'Sign in once and choose any HR app inside',
+        login_footer: 'Sign in once and choose any HR app inside • v2.2',
         hub_header_sub: 'Human Resources • MASH Premiere',
         logout: 'Sign Out',
         welcome_badge: 'Welcome to the Unified Portal',
@@ -448,10 +448,47 @@
       return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
+    function ensureClient() {
+      if (!sb && window.supabase && window.supabase.createClient) {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      }
+      return sb;
+    }
+
     async function rpc(name, params = {}) {
-      if (!sb) throw new Error('no_client');
-      const { data, error } = await sb.rpc(name, params);
-      if (error) throw error;
+      const client = ensureClient();
+      if (client) {
+        try {
+          const { data, error } = await client.rpc(name, params);
+          if (error) {
+            const err = new Error(error.message || error.details || error.hint || 'RPC error');
+            err.data = error;
+            throw err;
+          }
+          return data;
+        } catch (sdkErr) {
+          // If network/SDK failed, fall through to direct fetch below
+          if (sdkErr && sdkErr.data) throw sdkErr;
+        }
+      }
+      const headers = { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY };
+      if (!SUPABASE_KEY.startsWith('sb_publishable_')) {
+        headers['Authorization'] = `Bearer ${SUPABASE_KEY}`;
+      }
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(params || {})
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (e) { data = { raw: text }; }
+      if (!res.ok) {
+        const err = new Error((data && (data.message || data.hint || data.error)) || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
       return data;
     }
 
@@ -494,17 +531,19 @@
       btn.disabled = true;
       btn.textContent = t('logging_in');
       try {
-        const res = await rpc('app_login', { p_id: code, p_password: pass });
+        const res = await rpc('app_login', { p_id: code, p_pass: pass });
         if (!res || !res.ok || !res.token) {
           showToast(t('err_invalid'), 'error');
           return;
         }
         localStorage.setItem(TOKEN_KEY, res.token);
-        const st = await rpc('app_get_state', { p_token: res.token });
+        let st = null;
+        try { st = await rpc('app_get_state', { p_token: res.token }); } catch (e2) {}
         const u = (st && st.user) || res.user || { id: code, ar: code, en: code };
         showHub(u);
       } catch (e) {
-        showToast(t('err_conn'), 'error');
+        const msg = (e && (e.message || e.error_description)) ? (e.message || e.error_description) : String(e || '');
+        showToast(t('err_conn') + (msg ? ' [' + msg + ']' : ''), 'error');
       } finally {
         btn.disabled = false;
         btn.textContent = t('login_btn');
@@ -539,7 +578,7 @@
       }
       box.innerHTML = `<div class="text-xs text-slate-400 font-bold p-2">...</div>`;
       try {
-        const res = await rpc('app_find_code', { p_query: q });
+        const res = await rpc('app_lookup_code', { p_query: q });
         const list = (res && res.results) || (Array.isArray(res) ? res : []);
         if (!list.length) {
           box.innerHTML = `<div class="text-xs text-slate-500 font-bold p-2">${t('err_lookup_none')}</div>`;
@@ -555,7 +594,7 @@
           </button>
         `).join('');
       } catch (e) {
-        box.innerHTML = `<div class="text-xs text-rose-600 font-bold p-2">${t('err_conn')}</div>`;
+        box.innerHTML = `<div class="text-xs text-rose-600 font-bold p-2">${t('err_conn')} [${esc((e && e.message) || '')}]</div>`;
       }
     }
     function pickCode(id) {
