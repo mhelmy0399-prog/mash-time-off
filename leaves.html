@@ -1466,6 +1466,13 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
             else if (state.currentUser.role === 'manager') state.activeTab = 'manager';
             else state.activeTab = 'employee';
             renderAppShell();
+            const isDef = !!state.currentUser.isDefaultPass;
+            const seenKey = 'mash_leave_welcome_seen_v1_' + state.currentUser.id;
+            let alreadySeen = false;
+            try { alreadySeen = sessionStorage.getItem(seenKey) === '1'; } catch (e) {}
+            if (isDef) {
+              setTimeout(() => openFirstPasswordPrompt(), 350);
+            }
           }
         }
         return true;
@@ -1687,6 +1694,7 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
       renderAppShell();
       showToast(`${state.lang === 'en' ? 'Welcome' : 'مرحباً'} ${empDisplayName(emp)}`);
       if (!isDefaultPass && getWelcomeMsg()) {
+        try { sessionStorage.setItem('mash_leave_welcome_seen_v1_' + emp.id, '1'); } catch (e) {}
         setTimeout(() => showModal(
           state.lang === 'en' ? 'Welcome to MASH Time Off' : 'مرحباً بك في MASH Time Off',
           `<div class="text-sm text-slate-700 leading-relaxed whitespace-pre-line bg-rose-50/70 border border-rose-100 rounded-xl p-4">${getWelcomeMsg()}</div>`,
