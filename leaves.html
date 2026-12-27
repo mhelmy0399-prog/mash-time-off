@@ -1064,6 +1064,7 @@
       if (state.notifications.length > 50) state.notifications.pop();
       saveState();
       renderNotifications();
+      startCloudNotifPollingLeaves();
       try {
         if ('Notification' in window && Notification.permission === 'granted') {
           new Notification(title, { body });
@@ -1151,11 +1152,55 @@
       document.getElementById('notif-panel').classList.toggle('hidden');
     }
 
+    let _cloudNotifTimer = null;
+    let _seenCloudNotifIds = new Set();
+
+    async function loadCloudNotifsLeaves(initial) {
+      if (!sbClient || !getSessionToken() || !state.currentUser) return;
+      try {
+        const { data, error } = await sbClient.rpc('app_notif_list', { p_token: getSessionToken() });
+        if (error || !data || !data.ok || !Array.isArray(data.items)) return;
+        const cloudItems = data.items.map(n => ({
+          id: 'cloud_' + n.id,
+          cloudId: n.id,
+          target: state.currentUser.id,
+          title: n.title || '',
+          body: n.body || '',
+          reqId: n.reqId || '',
+          sourceApp: n.sourceApp || 'leaves',
+          targetTab: n.targetTab || 'employee',
+          ts: n.createdAt || new Date().toISOString(),
+          readBy: n.read ? [state.currentUser.id] : []
+        }));
+        if (!initial && 'Notification' in window && Notification.permission === 'granted') {
+          cloudItems.forEach(n => {
+            if (!n.readBy.length && !_seenCloudNotifIds.has(n.cloudId)) {
+              try { new Notification(n.title, { body: n.body }); } catch (e) {}
+            }
+          });
+        }
+        cloudItems.forEach(n => _seenCloudNotifIds.add(n.cloudId));
+        if (cloudItems.length > 0) {
+          state.notifications = cloudItems;
+          renderNotifications();
+        }
+      } catch (e) {}
+    }
+
+    function startCloudNotifPollingLeaves() {
+      if (_cloudNotifTimer) clearInterval(_cloudNotifTimer);
+      loadCloudNotifsLeaves(true);
+      _cloudNotifTimer = setInterval(() => loadCloudNotifsLeaves(false), 25000);
+    }
+
     function markAllNotifsRead() {
       if (!state.currentUser) return;
       state.notifications.forEach(n => {
         if (!n.readBy.includes(state.currentUser.id)) n.readBy.push(state.currentUser.id);
       });
+      if (sbClient && getSessionToken()) {
+        try { sbClient.rpc('app_notif_mark_read', { p_token: getSessionToken(), p_notif_id: null }); } catch (e) {}
+      }
       saveState();
       renderNotifications();
     }
@@ -2070,6 +2115,19 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
         if (calc.netDays > bal.remainingAnnual) { showToast(`رصيدك السنوي المتبقي (${bal.remainingAnnual}) لا يكفي`, 'error'); return; }
       }
 
+      // Self-Overlap Guard: prevent submitting overlapping non-rejected leaves for the same employee
+      if (type !== 'permission') {
+        const selfOverlap = state.requests.find(ex => {
+          if (ex.empId !== user.id || ex.type === 'permission') return false;
+          if (getOverallStatus(ex) === 'rejected') return false;
+          return ex.startDate <= end && start <= ex.endDate;
+        });
+        if (selfOverlap) {
+          showToast(`يوجد طلب إجازة آخر لك في نفس الفترة (${selfOverlap.startDate} ← ${selfOverlap.endDate})!`, 'error');
+          return;
+        }
+      }
+
       const mgr = getDirectManager(user);
       const newReq = {
         id: 'REQ-' + (1000 + state.requests.length + 1),
@@ -2256,6 +2314,32 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
         ? (r.hrStatus === 'pending' && overall !== 'rejected')
         : (r.managerStatus === 'pending' && overall !== 'rejected');
 
+      // Team Overlap Detection: flag other teammates under same manager with overlapping non-rejected leaves
+      let overlapHtml = '';
+      if (r.type !== 'permission' && mgr) {
+        const overlaps = state.requests.filter(other => {
+          if (other.id === r.id || other.empId === r.empId || other.type === 'permission') return false;
+          if (getOverallStatus(other) === 'rejected') return false;
+          const oEmp = getEmp(other.empId);
+          if (!oEmp) return false;
+          const oMgr = getDirectManager(oEmp);
+          if (!oMgr || oMgr.id !== mgr.id) return false;
+          return other.startDate <= r.endDate && r.startDate <= other.endDate;
+        });
+        if (overlaps.length > 0) {
+          const names = [...new Set(overlaps.map(o => {
+            const oe = getEmp(o.empId);
+            return oe ? empDisplayName(oe).split(' ').slice(0, 2).join(' ') : o.empId;
+          }))];
+          overlapHtml = `<div class="mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-bold text-amber-800 flex items-center gap-1.5">
+            <span>⚠️</span>
+            <span>${state.lang === 'en'
+              ? `Team overlap (${names.length}): ${names.join(', ')} also requested/approved on these dates.`
+              : `تنبيه تداخل (${names.length} من الفريق): ${names.join('، ')} لديهم إجازة في نفس الأيام.`}</span>
+          </div>`;
+        }
+      }
+
       const attachHtml = r.attachmentName
         ? (r.attachmentData
             ? `<a href="${r.attachmentData}" download="${r.attachmentName}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold hover:bg-emerald-100">📎 تحميل التقرير: ${r.attachmentName}</a>`
@@ -2284,6 +2368,7 @@ create policy "allow_all_overrides" on leave_emp_overrides for all using (true) 
             <span><strong>${state.lang === "en" ? "Reason:" : "السبب:"}</strong> ${r.reason}</span>
             ${attachHtml}
           </div>
+          ${overlapHtml}
 
           <div class="mt-3 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
             <div class="flex flex-wrap items-center gap-3 text-[11px]">

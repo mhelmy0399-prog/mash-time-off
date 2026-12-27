@@ -248,6 +248,24 @@
             <span class="hidden sm:inline" id="att-portal-lbl">الرئيسية</span>
             <span class="sm:hidden" id="att-portal-lbl-m">البوابة</span>
           </a>
+          <div class="relative">
+            <button id="att-notif-btn" type="button" onclick="toggleAttNotifs()" title="الإشعارات" class="relative w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-sm transition">
+              <span>🔔</span>
+              <span id="att-notif-badge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center">0</span>
+            </button>
+            <div id="att-notif-panel" class="hidden fixed sm:absolute top-16 sm:top-11 left-3 right-3 sm:left-0 sm:right-auto sm:w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+              <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-slate-800">الإشعارات الفورية</span>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="enableAttBrowserNotifs()" class="text-[10px] font-bold text-emerald-700 hover:underline">تفعيل التنبيهات</button>
+                  <button type="button" onclick="markAllAttNotifsRead()" class="text-[10px] font-bold text-sky-700 hover:underline">قراءة الكل</button>
+                </div>
+              </div>
+              <div id="att-notif-list" class="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+                <div class="p-4 text-center text-slate-400">لا توجد إشعارات حالياً</div>
+              </div>
+            </div>
+          </div>
           <button type="button" onclick="refreshAll()" title="تحديث" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">↻</button>
           <button id="app-lang-btn" type="button" onclick="toggleLang()" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">EN</button>
           <button type="button" onclick="handleLogout()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition" data-i18n="logout_btn">خروج</button>
@@ -554,6 +572,43 @@
 
       <!-- TAB 3: ADMIN / HR DASHBOARD -->
       <section id="view-admin" class="hidden space-y-5">
+        <!-- Executive Analytics Dashboard -->
+        <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-extrabold text-mash-900">📊 لوحة مؤشرات الحضور اليوم والتقرير الشهري</h3>
+              <p class="text-[11px] text-slate-500 font-semibold mt-0.5">متابعة فورية للالتزام بموعد الدوام (09:00 – 17:00 بتوقيت القاهرة) وتصدير شيت المرتبات</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="admin-payroll-month" type="month" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800" />
+              <button type="button" onclick="exportMonthlyPayrollCsv()" class="px-3.5 py-2 rounded-xl bg-mash-700 hover:bg-mash-800 text-white text-xs font-extrabold transition shadow-sm">
+                📊 تصدير تقرير الشهر للمرتبات (Excel)
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="rounded-2xl bg-sky-50 border border-sky-100 p-3.5">
+              <div class="text-[11px] font-bold text-sky-700">حضور اليوم (موظفون)</div>
+              <div id="dash-present-today" class="text-2xl font-extrabold text-sky-900 tabular-nums mt-0.5">0</div>
+            </div>
+            <div class="rounded-2xl bg-emerald-50 border border-emerald-100 p-3.5">
+              <div class="text-[11px] font-bold text-emerald-700">في الموعد (≤ 09:00)</div>
+              <div id="dash-ontime-today" class="text-2xl font-extrabold text-emerald-900 tabular-nums mt-0.5">0</div>
+            </div>
+            <div class="rounded-2xl bg-amber-50 border border-amber-100 p-3.5">
+              <div class="text-[11px] font-bold text-amber-700">تأخير اليوم (&gt; 09:00)</div>
+              <div id="dash-late-today" class="text-2xl font-extrabold text-amber-900 tabular-nums mt-0.5">0</div>
+            </div>
+            <div class="rounded-2xl bg-rose-50 border border-rose-100 p-3.5">
+              <div class="text-[11px] font-bold text-rose-700">مأموريات معلّقة</div>
+              <div id="dash-pending-missions" class="text-2xl font-extrabold text-rose-900 tabular-nums mt-0.5">0</div>
+            </div>
+          </div>
+          <div class="space-y-2">
+            <div class="text-[11px] font-extrabold text-slate-600">توزيع الحضور والتأخير اليوم حسب القسم (Line)</div>
+            <div id="dash-line-bars" class="space-y-2 text-xs text-slate-500">لا توجد بيانات حضور لليوم بعد.</div>
+          </div>
+        </div>
         <!-- KPI Cards -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
@@ -1183,6 +1238,7 @@
       initClock();
       initLiveMap();
       startGpsWatch();
+      startAttNotifPolling();
       renderAllTables();
 
       const today = todayDateStr();
@@ -1963,6 +2019,7 @@
             if (state.myDevice && String(state.myDevice.empId) === String(empId)) state.myDevice = null;
             renderDeviceSecurityCard();
             renderAdminDevices();
+      startAttNotifPolling();
             showToast('تم فك ربط الجهاز بنجاح ✓', 'success');
             return;
           }
@@ -2590,6 +2647,7 @@
 
     function renderAdminLogs() {
       const rows = getFilteredAdminLogs();
+      try { renderExecutiveAnalytics(); } catch (e) {}
       const body = document.getElementById('admin-logs-body');
       if (!rows.length) {
         body.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400 font-semibold">لا توجد سجلات مطابقة.</td></tr>`;
@@ -2633,6 +2691,259 @@
           showToast('تعذر حذف السجل.', 'error');
         }
       });
+    }
+
+
+    // ============================================================
+    // Cross-Device Notifications (Unified with index.html & leaves.html)
+    // ============================================================
+    let _attNotifTimer = null;
+    let _attNotifItems = [];
+    let _attSeenNotifIds = new Set();
+
+    function toggleAttNotifs() {
+      const p = document.getElementById('att-notif-panel');
+      if (p) p.classList.toggle('hidden');
+    }
+
+    function enableAttBrowserNotifs() {
+      if (!('Notification' in window)) {
+        showToast('المتصفح لا يدعم إشعارات النظام', 'info');
+        return;
+      }
+      Notification.requestPermission().then(perm => {
+        showToast(perm === 'granted' ? 'تم تفعيل الإشعارات بنجاح!' : 'تم رفض إذن الإشعارات', perm === 'granted' ? 'success' : 'error');
+      });
+    }
+
+    async function loadAttNotifs(initial) {
+      if (state.demoMode || !sbClient || !getSessionToken()) return;
+      try {
+        const { data, error } = await sbClient.rpc('app_notif_list', { p_token: getSessionToken() });
+        if (error || !data || !data.ok) return;
+        const items = Array.isArray(data.items) ? data.items : [];
+        if (!initial && 'Notification' in window && Notification.permission === 'granted') {
+          items.forEach(n => {
+            if (!n.read && !_attSeenNotifIds.has(n.id)) {
+              try { new Notification(n.title || 'MASH HR', { body: n.body || '' }); } catch (e) {}
+            }
+          });
+        }
+        items.forEach(n => _attSeenNotifIds.add(n.id));
+        _attNotifItems = items;
+        renderAttNotifs(data.unreadCount || 0);
+      } catch (e) {}
+    }
+
+    function renderAttNotifs(unread) {
+      const badge = document.getElementById('att-notif-badge');
+      const list = document.getElementById('att-notif-list');
+      if (badge) {
+        if (unread > 0) {
+          badge.textContent = unread > 99 ? '99+' : String(unread);
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+      if (!list) return;
+      if (!_attNotifItems.length) {
+        list.innerHTML = '<div class="p-4 text-center text-slate-400">لا توجد إشعارات حالياً</div>';
+        return;
+      }
+      list.innerHTML = _attNotifItems.map(n => `
+        <button type="button" onclick="openAttNotif(${n.id}, '${n.sourceApp || 'attendance'}')" class="w-full text-start px-4 py-3 hover:bg-slate-50 transition ${n.read ? 'bg-white' : 'bg-sky-50/70'}">
+          <div class="flex items-start justify-between gap-2">
+            <span class="font-extrabold text-slate-800">${escapeHtml(n.title || '')}</span>
+            ${n.read ? '' : '<span class="w-2 h-2 rounded-full bg-sky-600 shrink-0 mt-1"></span>'}
+          </div>
+          <div class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">${escapeHtml(n.body || '')}</div>
+        </button>
+      `).join('');
+    }
+
+    async function openAttNotif(id, sourceApp) {
+      try {
+        if (sbClient && getSessionToken()) {
+          await sbClient.rpc('app_notif_mark_read', { p_token: getSessionToken(), p_notif_id: id });
+        }
+      } catch (e) {}
+      if (sourceApp === 'leaves') {
+        window.location.href = 'leaves.html';
+        return;
+      }
+      document.getElementById('att-notif-panel')?.classList.add('hidden');
+      loadAttNotifs(true);
+    }
+
+    async function markAllAttNotifsRead() {
+      try {
+        if (sbClient && getSessionToken()) {
+          await sbClient.rpc('app_notif_mark_read', { p_token: getSessionToken(), p_notif_id: null });
+        }
+      } catch (e) {}
+      loadAttNotifs(true);
+    }
+
+    function startAttNotifPolling() {
+      if (_attNotifTimer) clearInterval(_attNotifTimer);
+      loadAttNotifs(true);
+      _attNotifTimer = setInterval(() => loadAttNotifs(false), 25000);
+    }
+
+    // ============================================================
+    // Executive Analytics Dashboard + Monthly Payroll CSV Export
+    // ============================================================
+    function cairoParts(iso) {
+      const d = new Date(iso);
+      const dateStr = d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+      const timeStr = d.toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false });
+      const [hh, mm] = timeStr.split(':').map(Number);
+      return { dateStr, timeStr, mins: (hh || 0) * 60 + (mm || 0) };
+    }
+
+    function renderExecutiveAnalytics() {
+      const monthInp = document.getElementById('admin-payroll-month');
+      const todayCairo = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+      if (monthInp && !monthInp.value) monthInp.value = todayCairo.slice(0, 7);
+
+      const todayLogs = (state.logs || []).filter(l => l.punchedAt && cairoParts(l.punchedAt).dateStr === todayCairo);
+      const firstInByEmp = {};
+      let pendingMissions = 0;
+      (state.logs || []).forEach(l => {
+        if (l.isMission && l.approvalStatus === 'pending') pendingMissions++;
+      });
+
+      todayLogs.forEach(l => {
+        if (l.punchType !== 'in' || l.approvalStatus === 'rejected') return;
+        const cp = cairoParts(l.punchedAt);
+        const cur = firstInByEmp[l.empId];
+        if (!cur || cp.mins < cur.mins) {
+          firstInByEmp[l.empId] = { mins: cp.mins, line: l.line || 'غير محدد' };
+        }
+      });
+
+      let present = 0, ontime = 0, late = 0;
+      const byLine = {};
+      Object.values(firstInByEmp).forEach(rec => {
+        present++;
+        const isLate = rec.mins > 9 * 60;
+        if (isLate) late++; else ontime++;
+        if (!byLine[rec.line]) byLine[rec.line] = { present: 0, late: 0 };
+        byLine[rec.line].present++;
+        if (isLate) byLine[rec.line].late++;
+      });
+
+      const elP = document.getElementById('dash-present-today');
+      const elO = document.getElementById('dash-ontime-today');
+      const elL = document.getElementById('dash-late-today');
+      const elM = document.getElementById('dash-pending-missions');
+      if (elP) elP.textContent = String(present);
+      if (elO) elO.textContent = String(ontime);
+      if (elL) elL.textContent = String(late);
+      if (elM) elM.textContent = String(pendingMissions);
+
+      const barsEl = document.getElementById('dash-line-bars');
+      if (!barsEl) return;
+      const lines = Object.entries(byLine).sort((a, b) => b[1].present - a[1].present);
+      if (!lines.length) {
+        barsEl.innerHTML = '<div class="text-slate-400 text-[11px]">لا توجد بيانات حضور لليوم بعد.</div>';
+        return;
+      }
+      const maxP = Math.max(...lines.map(x => x[1].present), 1);
+      barsEl.innerHTML = lines.map(([line, v]) => {
+        const pct = Math.round((v.present / maxP) * 100);
+        const latePct = v.present ? Math.round((v.late / v.present) * 100) : 0;
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-bold">
+              <span class="text-slate-700">${escapeHtml(line)}</span>
+              <span class="text-slate-500 tabular-nums">${v.present} حاضر • ${v.late} متأخر (${latePct}%)</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden flex">
+              <div class="h-full bg-emerald-500" style="width:${Math.max(0, pct - Math.round(pct * latePct / 100))}%"></div>
+              <div class="h-full bg-amber-400" style="width:${Math.round(pct * latePct / 100)}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function exportMonthlyPayrollCsv() {
+      const monthInp = document.getElementById('admin-payroll-month');
+      const targetMonth = (monthInp && monthInp.value) || new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }).slice(0, 7);
+      const monthLogs = (state.logs || []).filter(l => l.punchedAt && cairoParts(l.punchedAt).dateStr.startsWith(targetMonth));
+      if (!monthLogs.length) {
+        showToast('لا توجد سجلات حضور في هذا الشهر للتصدير.', 'info');
+        return;
+      }
+
+      // Group by employee -> day
+      const empMap = {};
+      monthLogs.forEach(l => {
+        if (l.approvalStatus === 'rejected') return;
+        const cp = cairoParts(l.punchedAt);
+        if (!empMap[l.empId]) {
+          empMap[l.empId] = {
+            empId: l.empId,
+            name: l.empAr || l.empEn || l.empId,
+            line: l.line || '',
+            days: {},
+            missionsApproved: 0,
+            missionsPending: 0
+          };
+        }
+        const e = empMap[l.empId];
+        if (l.isMission) {
+          if (l.approvalStatus === 'approved') e.missionsApproved++;
+          else if (l.approvalStatus === 'pending') e.missionsPending++;
+        }
+        if (!e.days[cp.dateStr]) e.days[cp.dateStr] = { firstIn: null, lastOut: null };
+        const d = e.days[cp.dateStr];
+        if (l.punchType === 'in') {
+          if (!d.firstIn || cp.mins < d.firstIn.mins) d.firstIn = cp;
+        } else {
+          if (!d.lastOut || cp.mins > d.lastOut.mins) d.lastOut = cp;
+        }
+      });
+
+      const header = [
+        'الكود', 'اسم الموظف', 'القسم / Line', 'الشهر',
+        'أيام الحضور', 'أيام التأخير (> 09:00)', 'إجمالي دقائق التأخير',
+        'أيام الانصراف المبكر (< 17:00)', 'إجمالي دقائق الانصراف المبكر',
+        'مأموريات معتمدة', 'مأموريات معلّقة'
+      ];
+      const rows = [header.join(',')];
+      Object.values(empMap).sort((a, b) => String(a.empId).localeCompare(String(b.empId))).forEach(e => {
+        const dayVals = Object.values(e.days);
+        let attendDays = 0, lateDays = 0, lateMins = 0, earlyDays = 0, earlyMins = 0;
+        dayVals.forEach(d => {
+          if (d.firstIn) {
+            attendDays++;
+            if (d.firstIn.mins > 9 * 60) { lateDays++; lateMins += (d.firstIn.mins - 9 * 60); }
+          }
+          if (d.lastOut && d.lastOut.mins < 17 * 60) {
+            earlyDays++;
+            earlyMins += (17 * 60 - d.lastOut.mins);
+          }
+        });
+        const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        rows.push([
+          esc(e.empId), esc(e.name), esc(e.line), esc(targetMonth),
+          attendDays, lateDays, lateMins, earlyDays, earlyMins,
+          e.missionsApproved, e.missionsPending
+        ].join(','));
+      });
+
+      const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `MASH_Payroll_Attendance_${targetMonth}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`تم تصدير تقرير مرتبات شهر ${targetMonth} بنجاح!`, 'success');
     }
 
     function exportLogsCsv() {
