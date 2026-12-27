@@ -340,6 +340,19 @@
               </div>
               <button type="button" onclick="forceGpsRefresh()" class="px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold transition" data-i18n="refresh_gps">تحديث الموقع</button>
             </div>
+            <!-- Location Permission Denied Help Banner -->
+            <div id="gps-denied-help" class="hidden mt-3 rounded-2xl bg-rose-500/20 border border-rose-300/40 p-3.5 text-white space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="text-xs font-extrabold" id="gps-denied-title">إذن الموقع مرفوض — خطوات التفعيل في 10 ثوانٍ:</div>
+                <button type="button" onclick="retryLocationPermission()" class="shrink-0 px-3 py-1.5 rounded-xl bg-white text-rose-700 hover:bg-rose-50 text-[11px] font-extrabold transition shadow-sm" id="gps-denied-btn">📍 إعادة المحاولة</button>
+              </div>
+              <ol class="text-[11px] leading-relaxed text-rose-50 list-decimal list-inside space-y-1" id="gps-denied-steps">
+                <li>اضغط على أيقونة <strong>الضبط / القفل</strong> الموجودة بجانب رابط الموقع في أعلى الشاشة.</li>
+                <li>اختر <strong>الأذونات (Permissions)</strong> ثم <strong>الموقع الجغرافي (Location)</strong>.</li>
+                <li>حوّل الإذن إلى <strong>سماح (Allow)</strong> (ولو مش ظاهر اعمل إعادة ضبط للأذونات)، ثم اضغط <strong>«إعادة المحاولة»</strong> بالأعلى.</li>
+              </ol>
+              <div class="text-[10px] text-rose-100/90" id="gps-denied-note">ملاحظة: تأكد أيضاً أن الـ GPS (الموقع) شغّال من إعدادات الموبايل نفسه.</div>
+            </div>
           </div>
 
           <!-- Today Stats Card -->
@@ -1368,6 +1381,7 @@
         updateGpsUI();
         return;
       }
+      watchLocationPermission();
       if (state.watchId !== null) {
         navigator.geolocation.clearWatch(state.watchId);
       }
@@ -1387,6 +1401,60 @@
           updateGpsUI();
         },
         { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+      );
+    }
+
+
+    let _geoPermWatched = false;
+    function watchLocationPermission() {
+      if (_geoPermWatched || !navigator.permissions || !navigator.permissions.query) return;
+      _geoPermWatched = true;
+      navigator.permissions.query({ name: 'geolocation' }).then(status => {
+        status.onchange = () => {
+          if (status.state === 'granted') {
+            state.gps.error = null;
+            const dh = document.getElementById('gps-denied-help');
+            if (dh) dh.classList.add('hidden');
+            showToast(state.lang === 'ar' ? 'تم السماح بالموقع! جاري التحديد...' : 'Location allowed! Locating...', 'success');
+            startGpsWatch();
+          } else if (status.state === 'denied') {
+            state.gps.error = 'denied';
+            updateGpsUI();
+          }
+        };
+      }).catch(() => {});
+    }
+
+    function retryLocationPermission() {
+      watchLocationPermission();
+      if (!navigator.geolocation) {
+        showToast(state.lang === 'ar' ? 'المتصفح لا يدعم تحديد الموقع.' : 'Geolocation not supported.', 'error');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          state.gps.lat = pos.coords.latitude;
+          state.gps.lng = pos.coords.longitude;
+          state.gps.accuracy = pos.coords.accuracy;
+          state.gps.error = null;
+          state.gps.updatedAt = new Date();
+          const dh = document.getElementById('gps-denied-help');
+          if (dh) dh.classList.add('hidden');
+          showToast(state.lang === 'ar' ? 'تم تفعيل الموقع بنجاح!' : 'Location enabled!', 'success');
+          updateGpsUI();
+          startGpsWatch();
+        },
+        err => {
+          if (err && err.code === 1) {
+            state.gps.error = 'denied';
+            showToast(state.lang === 'ar' ? 'المتصفح مازال حاجب الإذن — فعّله من أيقونة القفل/الضبط أعلى الرابط.' : 'Still blocked — enable Location from the URL bar icon.', 'error');
+          } else {
+            state.gps.error = 'unavailable';
+            showToast(state.lang === 'ar' ? 'تأكد من تشغيل GPS الموبايل ثم جرّب مرة أخرى.' : 'Make sure phone GPS is ON and try again.', 'error');
+          }
+          updateGpsUI();
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
       );
     }
 
@@ -1494,19 +1562,40 @@
         bar.style.width = '0%';
         lockHint.textContent = state.lang === 'ar' ? 'أضف موقع الشركة أولاً لتفعيل البصمة.' : 'Add a branch location first.';
         warnBox.classList.add('hidden');
+        const dh = document.getElementById('gps-denied-help'); if (dh) dh.classList.add('hidden');
         return;
       }
 
+      const deniedHelp = document.getElementById('gps-denied-help');
       if (state.gps.error === 'denied') {
         btnIn.disabled = true; btnOut.disabled = true;
         dot.className = 'w-10 h-10 rounded-full bg-rose-500/30 text-rose-200 flex items-center justify-center text-lg shrink-0';
         title.textContent = state.lang === 'ar' ? 'تم رفض إذن الموقع (Location)' : 'Location permission denied';
-        sub.textContent = state.lang === 'ar' ? 'اسمح للمتصفح بقراءة موقعك من إعدادات القفل بجانب الرابط ثم اضغط تحديث.' : 'Allow location access in browser settings and refresh.';
+        sub.textContent = state.lang === 'ar' ? 'اتبع الخطوات بالأسفل لإعادة السماح بالموقع بسهولة.' : 'Follow the steps below to re-enable location access.';
+        if (deniedHelp) {
+          deniedHelp.classList.remove('hidden');
+          const dt = document.getElementById('gps-denied-title');
+          const db = document.getElementById('gps-denied-btn');
+          const ds = document.getElementById('gps-denied-steps');
+          const dn = document.getElementById('gps-denied-note');
+          if (state.lang === 'en') {
+            if (dt) dt.textContent = 'Location is blocked — enable it in 10 seconds:';
+            if (db) db.textContent = '📍 Try Again';
+            if (ds) ds.innerHTML = '<li>Tap the <strong>Lock / Settings icon</strong> next to the website URL at the top.</li><li>Open <strong>Permissions</strong> → <strong>Location</strong>.</li><li>Switch it to <strong>Allow</strong> (or Reset permissions), then tap <strong>Try Again</strong>.</li>';
+            if (dn) dn.textContent = 'Note: Also make sure your phone GPS/Location toggle is turned ON.';
+          } else {
+            if (dt) dt.textContent = 'إذن الموقع مرفوض — خطوات التفعيل في 10 ثوانٍ:';
+            if (db) db.textContent = '📍 إعادة المحاولة';
+            if (ds) ds.innerHTML = '<li>اضغط على أيقونة <strong>الضبط / القفل</strong> الموجودة بجانب رابط الموقع في أعلى الشاشة.</li><li>اختر <strong>الأذونات (Permissions)</strong> ثم <strong>الموقع الجغرافي (Location)</strong>.</li><li>حوّل الإذن إلى <strong>سماح (Allow)</strong> (ولو مش ظاهر اعمل إعادة ضبط للأذونات)، ثم اضغط <strong>«إعادة المحاولة»</strong> بالأعلى.</li>';
+            if (dn) dn.textContent = 'ملاحظة: تأكد أيضاً أن الـ GPS (الموقع) شغّال من إعدادات الموبايل نفسه.';
+          }
+        }
         distEl.textContent = '--'; accEl.textContent = '--';
         bar.style.width = '0%';
         warnBox.classList.add('hidden');
         return;
       }
+      if (deniedHelp) deniedHelp.classList.add('hidden');
 
       if (state.gps.lat === null || state.gps.lng === null) {
         btnIn.disabled = true; btnOut.disabled = true;
