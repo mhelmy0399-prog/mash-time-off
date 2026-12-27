@@ -221,7 +221,7 @@
       </div>
 
       <p class="text-[11px] text-center text-slate-400 font-semibold mt-6" data-i18n="login_footer">
-        سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v3.5
+        سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v3.6
       </p>
     </div>
   </section>
@@ -506,7 +506,7 @@
         login_btn: 'دخول إلى النظام',
         logging_in: 'جاري الدخول...',
         forgot_code: 'مش عارف كودك؟ ابحث بالاسم',
-        login_footer: 'سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v3.5',
+        login_footer: 'سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v3.6',
         hub_header_sub: 'إدارة الموارد البشرية • ماش بريمير',
         logout: 'خروج',
         welcome_badge: 'مرحباً بك في البوابة الموحدة',
@@ -584,7 +584,7 @@
         login_btn: 'Sign in to System',
         logging_in: 'Signing in...',
         forgot_code: 'Forgot your code? Search by name',
-        login_footer: 'Sign in once and choose any HR app inside • v3.5',
+        login_footer: 'Sign in once and choose any HR app inside • v3.6',
         hub_header_sub: 'Human Resources • MASH Premiere',
         logout: 'Sign Out',
         welcome_badge: 'Welcome to the Unified Portal',
@@ -904,6 +904,94 @@
       }
     }
 
+    const DEVICE_KEY = 'mash_att_device_id_v1';
+    function getPortalDeviceToken() {
+      try {
+        let tok = localStorage.getItem(DEVICE_KEY);
+        if (!tok || tok.length < 16) {
+          tok = (window.crypto && crypto.randomUUID)
+            ? ('dev_' + crypto.randomUUID())
+            : ('dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 14));
+          localStorage.setItem(DEVICE_KEY, tok);
+        }
+        return tok;
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function getPortalDeviceLabel() {
+      const ua = navigator.userAgent || '';
+      let os = 'جهاز';
+      if (/Android/i.test(ua)) os = 'Android';
+      else if (/iPhone/i.test(ua)) os = 'iPhone';
+      else if (/iPad/i.test(ua)) os = 'iPad';
+      else if (/Windows/i.test(ua)) os = 'Windows';
+      else if (/Mac OS/i.test(ua)) os = 'Mac';
+      let br = 'Browser';
+      if (/Edg/i.test(ua)) br = 'Edge';
+      else if (/Chrome|CriOS/i.test(ua)) br = 'Chrome';
+      else if (/Safari/i.test(ua)) br = 'Safari';
+      else if (/Firefox/i.test(ua)) br = 'Firefox';
+      return os + ' • ' + br;
+    }
+
+    function showDeviceLockModal(errCode, boundLabel) {
+      const isEn = currentLang === 'en';
+      const titleEl = document.getElementById('dl-title');
+      const subEl = document.getElementById('dl-sub');
+      const bodyEl = document.getElementById('dl-body');
+      const boxEl = document.getElementById('dl-bound-box');
+      const btnEl = document.getElementById('dl-btn');
+      if (errCode === 'device_bound_other') {
+        if (titleEl) titleEl.textContent = isEn ? 'Device Already Registered' : 'هذا الجهاز مرتبط بموظف آخر';
+        if (subEl) subEl.textContent = isEn ? 'One employee per phone/browser' : 'لا يمكن استخدام نفس الجهاز لأكثر من حساب';
+        if (bodyEl) bodyEl.textContent = isEn
+          ? 'This phone or browser is already registered to another employee account. Please use your own device or contact HR.'
+          : 'الموبايل أو المتصفح ده مسجّل بالفعل لحساب موظف آخر. يرجى استخدام جهازك الشخصي أو التواصل مع فريق الـ HR.';
+        if (boxEl) boxEl.classList.add('hidden');
+      } else {
+        if (titleEl) titleEl.textContent = isEn ? 'Account Locked to Another Device' : 'الحساب مرتبط بجهاز أو متصفح آخر';
+        if (subEl) subEl.textContent = isEn ? 'One device/browser per account' : 'حماية: كل حساب يعمل من جهاز ومتصفح واحد';
+        if (bodyEl) bodyEl.textContent = isEn
+          ? 'Your account is already bound to another phone or browser. For security, login is blocked here. Ask HR to reset your device if you changed phones.'
+          : 'تم تسجيل دخول حسابك مسبقاً من موبايل أو متصفح آخر. لحماية حسابك تم إيقاف الدخول من هذا الجهاز — لو غيّرت موبايلك تواصل مع الـ HR لإعادة تعيين الجهاز.';
+        if (boxEl) {
+          if (boundLabel) {
+            boxEl.textContent = (isEn ? 'Registered device: ' : 'الجهاز المسجل: ') + boundLabel;
+            boxEl.classList.remove('hidden');
+          } else {
+            boxEl.classList.add('hidden');
+          }
+        }
+      }
+      if (btnEl) btnEl.textContent = isEn ? 'Got it' : 'فهمت';
+      document.getElementById('device-lock-modal')?.classList.remove('hidden');
+    }
+
+    function closeDeviceLockModal() {
+      document.getElementById('device-lock-modal')?.classList.add('hidden');
+    }
+
+    async function verifyPortalDevice(token) {
+      const devTok = getPortalDeviceToken();
+      if (!devTok) return { ok: true };
+      try {
+        const res = await rpc('app_bind_or_check_device', {
+          p_token: token,
+          p_device_token: devTok,
+          p_device_label: getPortalDeviceLabel()
+        });
+        if (res && res.ok === false && (res.error === 'device_mismatch' || res.error === 'device_bound_other')) {
+          return res;
+        }
+        return { ok: true };
+      } catch (e) {
+        // Fail open ONLY if SQL RPC has not been installed yet
+        return { ok: true, skipped: true };
+      }
+    }
+
     async function doLogin() {
       const code = document.getElementById('login-code').value.trim();
       const pass = document.getElementById('login-pass').value;
@@ -918,6 +1006,13 @@
         const res = await rpc('app_login', { p_id: code, p_pass: pass });
         if (!res || !res.ok || !res.token) {
           showToast(t('err_invalid'), 'error');
+          return;
+        }
+        const devCheck = await verifyPortalDevice(res.token);
+        if (!devCheck.ok) {
+          try { await rpc('app_logout', { p_token: res.token }); } catch (e3) {}
+          localStorage.removeItem(TOKEN_KEY);
+          showDeviceLockModal(devCheck.error, devCheck.boundLabel);
           return;
         }
         localStorage.setItem(TOKEN_KEY, res.token);
@@ -1008,6 +1103,14 @@
           const st = await rpc('app_get_state', { p_token: tok });
           const me = st && (st.me || st.user);
           if (st && st.ok && me) {
+            const devCheck = await verifyPortalDevice(tok);
+            if (!devCheck.ok) {
+              try { await rpc('app_logout', { p_token: tok }); } catch (e3) {}
+              localStorage.removeItem(TOKEN_KEY);
+              document.documentElement.classList.remove('sso-checking');
+              showDeviceLockModal(devCheck.error, devCheck.boundLabel);
+              return;
+            }
             showHub(me);
             return;
           }
@@ -1120,5 +1223,22 @@
     });
 
   </script>
+  <!-- Device Lock Modal (Strict 1-Device / 1-Browser) -->
+  <div id="device-lock-modal" class="hidden fixed inset-0 z-[120] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-3xl bg-white shadow-2xl border border-rose-200 overflow-hidden">
+      <div class="bg-gradient-to-l from-rose-600 to-rose-700 px-5 py-4 text-white flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center text-xl shrink-0">🔒</div>
+        <div>
+          <h3 id="dl-title" class="text-sm font-extrabold">الحساب مرتبط بجهاز آخر</h3>
+          <p id="dl-sub" class="text-[11px] text-rose-100">حماية 1 جهاز / متصفح لكل موظف</p>
+        </div>
+      </div>
+      <div class="p-5 space-y-3 text-xs text-slate-700 leading-relaxed">
+        <p id="dl-body"></p>
+        <div id="dl-bound-box" class="hidden rounded-2xl bg-rose-50 border border-rose-100 px-3.5 py-2.5 text-[11px] text-rose-800 font-bold"></div>
+        <button type="button" onclick="closeDeviceLockModal()" class="w-full py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition" id="dl-btn">فهمت</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

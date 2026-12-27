@@ -351,7 +351,10 @@
                 <li>اختر <strong>الأذونات (Permissions)</strong> ثم <strong>الموقع الجغرافي (Location)</strong>.</li>
                 <li>حوّل الإذن إلى <strong>سماح (Allow)</strong> (ولو مش ظاهر اعمل إعادة ضبط للأذونات)، ثم اضغط <strong>«إعادة المحاولة»</strong> بالأعلى.</li>
               </ol>
-              <div class="text-[10px] text-rose-100/90" id="gps-denied-note">ملاحظة: تأكد أيضاً أن الـ GPS (الموقع) شغّال من إعدادات الموبايل نفسه.</div>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button type="button" onclick="copyPortalUrlForChrome()" class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-[11px] font-extrabold transition shadow-sm" id="gps-chrome-btn">🌐 نسخ الرابط للفتح في Chrome</button>
+              </div>
+              <div class="text-[10px] text-rose-100/90" id="gps-denied-note">نصيحة مهمة: لو فاتح من Safari أو واتساب والموقع معلّق، انسخ الرابط وافتحه مباشرة في متصفح <strong>Google Chrome</strong> وتأكد أن الـ GPS شغّال.</div>
             </div>
           </div>
 
@@ -1425,6 +1428,19 @@
       }).catch(() => {});
     }
 
+    function copyPortalUrlForChrome() {
+      const url = window.location.origin + window.location.pathname;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+          showToast(state.lang === 'ar' ? 'تم نسخ الرابط! افتح متصفح Google Chrome والصق الرابط فيه.' : 'Link copied! Paste it into Google Chrome.', 'success');
+        }).catch(() => {
+          prompt(state.lang === 'ar' ? 'انسخ الرابط وافتحه في Google Chrome:' : 'Copy and open in Google Chrome:', url);
+        });
+      } else {
+        prompt(state.lang === 'ar' ? 'انسخ الرابط وافتحه في Google Chrome:' : 'Copy and open in Google Chrome:', url);
+      }
+    }
+
     function retryLocationPermission() {
       watchLocationPermission();
       if (!navigator.geolocation) {
@@ -1582,12 +1598,12 @@
             if (dt) dt.textContent = 'Location is blocked — enable it in 10 seconds:';
             if (db) db.textContent = '📍 Try Again';
             if (ds) ds.innerHTML = '<li>Tap the <strong>Lock / Settings icon</strong> next to the website URL at the top.</li><li>Open <strong>Permissions</strong> → <strong>Location</strong>.</li><li>Switch it to <strong>Allow</strong> (or Reset permissions), then tap <strong>Try Again</strong>.</li>';
-            if (dn) dn.textContent = 'Note: Also make sure your phone GPS/Location toggle is turned ON.';
+            if (dn) dn.innerHTML = 'Tip: If location is stuck in Safari or an in-app browser, copy the link and open it directly in <strong>Google Chrome</strong> with GPS turned ON.'; const cb = document.getElementById('gps-chrome-btn'); if (cb) cb.textContent = '🌐 Copy Link for Chrome';
           } else {
             if (dt) dt.textContent = 'إذن الموقع مرفوض — خطوات التفعيل في 10 ثوانٍ:';
             if (db) db.textContent = '📍 إعادة المحاولة';
             if (ds) ds.innerHTML = '<li>اضغط على أيقونة <strong>الضبط / القفل</strong> الموجودة بجانب رابط الموقع في أعلى الشاشة.</li><li>اختر <strong>الأذونات (Permissions)</strong> ثم <strong>الموقع الجغرافي (Location)</strong>.</li><li>حوّل الإذن إلى <strong>سماح (Allow)</strong> (ولو مش ظاهر اعمل إعادة ضبط للأذونات)، ثم اضغط <strong>«إعادة المحاولة»</strong> بالأعلى.</li>';
-            if (dn) dn.textContent = 'ملاحظة: تأكد أيضاً أن الـ GPS (الموقع) شغّال من إعدادات الموبايل نفسه.';
+            if (dn) dn.innerHTML = 'نصيحة مهمة: لو فاتح من Safari أو واتساب والموقع معلّق، انسخ الرابط وافتحه مباشرة في متصفح <strong>Google Chrome</strong> وتأكد أن الـ GPS شغّال.'; const cb = document.getElementById('gps-chrome-btn'); if (cb) cb.textContent = '🌐 نسخ الرابط للفتح في Chrome';
           }
         }
         distEl.textContent = '--'; accEl.textContent = '--';
