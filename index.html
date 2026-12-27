@@ -221,7 +221,7 @@
       </div>
 
       <p class="text-[11px] text-center text-slate-400 font-semibold mt-6" data-i18n="login_footer">
-        سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v3.4
+        سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v3.5
       </p>
     </div>
   </section>
@@ -244,6 +244,22 @@
         </div>
 
         <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+          <div class="relative">
+            <button type="button" onclick="togglePortalNotifs()" id="portal-notif-btn" class="relative px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold transition flex items-center justify-center" title="الإشعارات">
+              <span>🔔</span>
+              <span id="portal-notif-badge" class="hidden absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center tabular-nums">0</span>
+            </button>
+            <div id="portal-notif-panel" class="hidden fixed sm:absolute top-16 sm:top-auto sm:mt-2 inset-x-3 sm:inset-x-auto sm:end-0 sm:w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+              <div class="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                <span class="text-xs font-black text-mash-900" data-i18n="notif_title">الإشعارات</span>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="enablePortalBrowserNotifs()" class="text-[10px] font-bold text-mash-700 hover:underline" data-i18n="notif_enable">تفعيل التنبيهات</button>
+                  <button type="button" onclick="markAllPortalNotifsRead()" class="text-[10px] font-bold text-slate-500 hover:text-slate-800" data-i18n="notif_mark_all">قراءة الكل</button>
+                </div>
+              </div>
+              <div id="portal-notif-list" class="max-h-72 overflow-y-auto divide-y divide-slate-100"></div>
+            </div>
+          </div>
           <button type="button" onclick="openWelcomeModal()" class="px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-extrabold transition flex items-center gap-1">
             <span>📖</span>
             <span class="hidden sm:inline" data-i18n="guide_btn">التعليمات</span>
@@ -490,7 +506,7 @@
         login_btn: 'دخول إلى النظام',
         logging_in: 'جاري الدخول...',
         forgot_code: 'مش عارف كودك؟ ابحث بالاسم',
-        login_footer: 'سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v3.4',
+        login_footer: 'سجّل دخول مرة واحدة واختر التطبيق المطلوب من الداخل • v3.5',
         hub_header_sub: 'إدارة الموارد البشرية • ماش بريمير',
         logout: 'خروج',
         welcome_badge: 'مرحباً بك في البوابة الموحدة',
@@ -545,6 +561,10 @@
         fp_ok: 'تم تحديث كلمة المرور بنجاح!',
         sso_loading: 'Loading...',
         guide_btn: 'التعليمات',
+        notif_title: 'الإشعارات',
+        notif_enable: 'تفعيل التنبيهات',
+        notif_mark_all: 'قراءة الكل',
+        notif_empty: 'لا توجد إشعارات حالياً.',
         cp_btn: 'كلمة المرور',
         cp_title: 'تغيير كلمة المرور',
         cp_old_lbl: 'كلمة المرور الحالية',
@@ -564,7 +584,7 @@
         login_btn: 'Sign in to System',
         logging_in: 'Signing in...',
         forgot_code: 'Forgot your code? Search by name',
-        login_footer: 'Sign in once and choose any HR app inside • v3.4',
+        login_footer: 'Sign in once and choose any HR app inside • v3.5',
         hub_header_sub: 'Human Resources • MASH Premiere',
         logout: 'Sign Out',
         welcome_badge: 'Welcome to the Unified Portal',
@@ -619,6 +639,10 @@
         fp_ok: 'Password updated successfully!',
         sso_loading: 'Loading...',
         guide_btn: 'Guide',
+        notif_title: 'Notifications',
+        notif_enable: 'Enable Alerts',
+        notif_mark_all: 'Mark all read',
+        notif_empty: 'No notifications yet.',
         cp_btn: 'Password',
         cp_title: 'Change Password',
         cp_old_lbl: 'Current Password',
@@ -827,6 +851,9 @@
       updateClock();
       if (clockTimer) clearInterval(clockTimer);
       clockTimer = setInterval(updateClock, 20000);
+      loadPortalNotifs(false);
+      if (portalNotifTimer) clearInterval(portalNotifTimer);
+      portalNotifTimer = setInterval(() => loadPortalNotifs(true), 25000);
       const isDef = !!(user && user.isDefaultPass);
       if (isDef) {
         setTimeout(() => {
@@ -997,6 +1024,101 @@
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
     }
+  
+    // ---- Cross-Device Notifications (Supabase app_notifications) ----
+    let portalNotifItems = [];
+    let portalNotifTimer = null;
+    let portalLastMaxNotifId = 0;
+
+    async function loadPortalNotifs(allowPushPopup = false) {
+      const tok = localStorage.getItem(TOKEN_KEY) || '';
+      if (!tok) return;
+      try {
+        const res = await rpc('app_notif_list', { p_token: tok });
+        if (!res || !res.ok) return;
+        const items = Array.isArray(res.items) ? res.items : [];
+        const unread = Number(res.unreadCount || 0);
+        const badge = document.getElementById('portal-notif-badge');
+        if (badge) {
+          if (unread > 0) {
+            badge.textContent = unread > 99 ? '99+' : String(unread);
+            badge.classList.remove('hidden');
+          } else {
+            badge.classList.add('hidden');
+          }
+        }
+        // Trigger browser/mobile notification for brand-new unread items
+        const maxId = items.reduce((m, it) => Math.max(m, Number(it.id || 0)), 0);
+        if (allowPushPopup && portalLastMaxNotifId > 0 && 'Notification' in window && Notification.permission === 'granted') {
+          items.filter(it => !it.read && Number(it.id || 0) > portalLastMaxNotifId).slice(0, 3).forEach(it => {
+            try { new Notification(it.title || 'MASH HR', { body: it.body || '' }); } catch (e) {}
+          });
+        }
+        if (maxId > portalLastMaxNotifId) portalLastMaxNotifId = maxId;
+        portalNotifItems = items;
+        renderPortalNotifList();
+      } catch (e) {}
+    }
+
+    function renderPortalNotifList() {
+      const listEl = document.getElementById('portal-notif-list');
+      if (!listEl) return;
+      if (!portalNotifItems.length) {
+        listEl.innerHTML = `<div class="p-4 text-center text-xs font-bold text-slate-400">${esc(t('notif_empty'))}</div>`;
+        return;
+      }
+      listEl.innerHTML = portalNotifItems.map(it => {
+        const dt = it.createdAt ? new Date(it.createdAt).toLocaleString(currentLang === 'en' ? 'en-US' : 'ar-EG', { dateStyle: 'short', timeStyle: 'short' }) : '';
+        return `<button type="button" onclick="openPortalNotif(${Number(it.id)}, '${esc(it.sourceApp || 'leaves')}')" class="w-full text-start p-3 hover:bg-slate-50 transition ${it.read ? 'opacity-70' : 'bg-sky-50/60'}">
+          <div class="flex items-start justify-between gap-2">
+            <div class="text-xs font-extrabold text-mash-900">${esc(it.title || '')}</div>
+            ${it.read ? '' : '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 mt-1"></span>'}
+          </div>
+          <div class="text-[11px] text-slate-600 font-semibold mt-0.5 leading-snug">${esc(it.body || '')}</div>
+          <div class="text-[10px] text-slate-400 font-semibold mt-1">${esc(dt)}</div>
+        </button>`;
+      }).join('');
+    }
+
+    function togglePortalNotifs() {
+      const p = document.getElementById('portal-notif-panel');
+      if (!p) return;
+      p.classList.toggle('hidden');
+      if (!p.classList.contains('hidden')) loadPortalNotifs(false);
+    }
+
+    async function openPortalNotif(id, sourceApp) {
+      const tok = localStorage.getItem(TOKEN_KEY) || '';
+      if (tok && id) {
+        try { await rpc('app_notif_mark_read', { p_token: tok, p_notif_id: id }); } catch (e) {}
+      }
+      window.location.href = (sourceApp === 'attendance') ? 'attendance.html' : 'leaves.html';
+    }
+
+    async function markAllPortalNotifsRead() {
+      const tok = localStorage.getItem(TOKEN_KEY) || '';
+      if (!tok) return;
+      try { await rpc('app_notif_mark_read', { p_token: tok, p_notif_id: null }); } catch (e) {}
+      await loadPortalNotifs(false);
+    }
+
+    function enablePortalBrowserNotifs() {
+      if (!('Notification' in window)) { showToast('المتصفح لا يدعم التنبيهات.', 'error'); return; }
+      Notification.requestPermission().then(p => {
+        if (p === 'granted') showToast(currentLang === 'en' ? 'Notifications enabled!' : 'تم تفعيل التنبيهات بنجاح ✓', 'info');
+        else showToast(currentLang === 'en' ? 'Permission denied' : 'لم يتم السماح بالإشعارات', 'error');
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      const panel = document.getElementById('portal-notif-panel');
+      const btn = document.getElementById('portal-notif-btn');
+      if (!panel || panel.classList.contains('hidden')) return;
+      if (!panel.contains(e.target) && (!btn || !btn.contains(e.target))) {
+        panel.classList.add('hidden');
+      }
+    });
+
   </script>
 </body>
 </html>
