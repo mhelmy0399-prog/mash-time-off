@@ -715,6 +715,36 @@
           </div>
         </div>
 
+        <!-- Security Audit: Locked Accounts + Password Stats -->
+        <div class="rounded-3xl bg-white border border-rose-200 p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-extrabold text-rose-800">🚨 الحسابات الموقوفة ومتابعة تغيير كلمة المرور</h3>
+              <p class="text-[11px] text-slate-500 font-semibold mt-0.5">أي موظف يدخل من جهاز تاني أو يُشتبه بتزوير موقعه بيتقفل حسابه تلقائياً هنا لحد ما الـ HR يفك القفل.</p>
+            </div>
+            <button type="button" onclick="loadSecurityOverview()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold">↻ تحديث الأمان</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5 text-center">
+            <div class="rounded-2xl bg-emerald-50 border border-emerald-100 p-3">
+              <div class="text-[10px] font-bold text-emerald-700">غيّروا كلمة المرور</div>
+              <div id="sec-stat-changed" class="text-xl font-extrabold text-emerald-900 tabular-nums mt-0.5">0</div>
+            </div>
+            <div class="rounded-2xl bg-amber-50 border border-amber-100 p-3">
+              <div class="text-[10px] font-bold text-amber-700">لسه بالافتراضي (1234)</div>
+              <div id="sec-stat-default" class="text-xl font-extrabold text-amber-900 tabular-nums mt-0.5">0</div>
+            </div>
+            <div class="rounded-2xl bg-sky-50 border border-sky-100 p-3">
+              <div class="text-[10px] font-bold text-sky-700">حسابات دخلت وربطت جهاز</div>
+              <div id="sec-stat-devices" class="text-xl font-extrabold text-sky-900 tabular-nums mt-0.5">0</div>
+            </div>
+          </div>
+          <div id="sec-locked-list" class="space-y-2 text-xs text-slate-500">لا توجد حسابات موقوفة حالياً.</div>
+          <div class="pt-2 border-t border-slate-100">
+            <div class="text-[11px] font-extrabold text-slate-600 mb-2">آخر التنبيهات الأمنية</div>
+            <div id="sec-events-list" class="max-h-48 overflow-y-auto space-y-1.5 text-[11px] text-slate-600">لا توجد مخالفات مسجّلة.</div>
+          </div>
+        </div>
+
         <!-- All Logs Table + CSV Export -->
         <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -2289,6 +2319,13 @@
         showToast(state.lang === 'ar' ? `أنت خارج النطاق (${formatDist(dist)} > ${loc.radiusM} م).` : 'Outside allowed radius.', 'error');
         return;
       }
+      if (!state.gps.simulated && state.gps.lat !== null && state.gps.lng !== null) {
+        const fakeCheck = checkFakeGpsSignals(state.gps.lat, state.gps.lng, state.gps.accuracy);
+        if (fakeCheck.spoof) {
+          await reportSecurityViolationAndLock('fake_gps', fakeCheck.reason);
+          return;
+        }
+      }
       const note = document.getElementById('punch-note').value.trim();
       const deviceToken = getDeviceToken();
       const deviceInfo = getDeviceLabel();
@@ -2944,6 +2981,124 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       showToast(`تم تصدير تقرير مرتبات شهر ${targetMonth} بنجاح!`, 'success');
+    }
+
+
+    // ============================================================
+    // Fake GPS / Location Spoofing Detection + Security Overview
+    // ============================================================
+    let _lastGpsSample = null; // { lat, lng, ts }
+
+    function checkFakeGpsSignals(lat, lng, accuracy) {
+      // Signal 1: impossibly exact/synthetic accuracy (0 or exact integer 1m reported by mock apps)
+      if (accuracy === 0 || (typeof accuracy === 'number' && accuracy > 0 && accuracy < 1.2 && Number.isInteger(accuracy))) {
+        return { spoof: true, reason: `دقة موقع غير طبيعية/مصطنعة (${accuracy} م) — اشتباه برنامج Fake GPS` };
+      }
+      // Signal 2: teleportation jump > 180 km/h between consecutive GPS fixes in same session
+      const now = Date.now();
+      if (_lastGpsSample) {
+        const dtSec = (now - _lastGpsSample.ts) / 1000;
+        if (dtSec > 0.5 && dtSec < 120) {
+          const jumpM = haversineMeters(_lastGpsSample.lat, _lastGpsSample.lng, lat, lng);
+          const speedKmh = (jumpM / dtSec) * 3.6;
+          if (jumpM > 250 && speedKmh > 180) {
+            return { spoof: true, reason: `قفزة موقع مستحيلة (${Math.round(jumpM)} م خلال ${Math.round(dtSec)} ثانية) — اشتباه تلاعب بالموقع` };
+          }
+        }
+      }
+      _lastGpsSample = { lat, lng, ts: now };
+      return { spoof: false };
+    }
+
+    async function reportSecurityViolationAndLock(eventType, reason) {
+      try {
+        if (sbClient && getSessionToken() && !state.demoMode) {
+          const { data } = await sbClient.rpc('app_report_security_violation', {
+            p_token: getSessionToken(),
+            p_event_type: eventType,
+            p_reason: reason,
+            p_device_label: (typeof getDeviceLabel === 'function' ? getDeviceLabel() : navigator.userAgent.slice(0, 80))
+          });
+          if (data && data.isAdminExempt) {
+            showToast('تنبيه أمان (تم تجاهله لحساب الأدمن): ' + reason, 'info');
+            return false;
+          }
+        }
+      } catch (e) {}
+      showToast('تم إيقاف الحساب تلقائياً: ' + reason, 'error');
+      setTimeout(() => {
+        try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+        window.location.href = 'index.html';
+      }, 2200);
+      return true;
+    }
+
+    async function loadSecurityOverview() {
+      if (state.demoMode || !sbClient || !getSessionToken()) return;
+      try {
+        const { data, error } = await sbClient.rpc('app_admin_security_overview', { p_token: getSessionToken() });
+        if (error || !data || !data.ok) return;
+        const st = data.stats || {};
+        const elC = document.getElementById('sec-stat-changed');
+        const elD = document.getElementById('sec-stat-default');
+        const elV = document.getElementById('sec-stat-devices');
+        if (elC) elC.textContent = String(st.changedPass ?? 0);
+        if (elD) elD.textContent = String(st.defaultPass ?? 0);
+        if (elV) elV.textContent = String(st.loggedDevices ?? 0);
+
+        const locked = Array.isArray(data.lockedAccounts) ? data.lockedAccounts : [];
+        const lEl = document.getElementById('sec-locked-list');
+        if (lEl) {
+          if (!locked.length) {
+            lEl.innerHTML = '<div class="rounded-xl bg-emerald-50 border border-emerald-100 px-3 py-2 text-emerald-700 font-bold text-[11px]">✓ لا توجد حسابات موقوفة حالياً.</div>';
+          } else {
+            lEl.innerHTML = locked.map(a => `
+              <div class="rounded-2xl bg-rose-50 border border-rose-200 p-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="font-extrabold text-rose-900">${escapeHtml(a.empAr || a.empId)} (#${escapeHtml(a.empId)}) • ${escapeHtml(a.line || '')}</div>
+                  <div class="text-[11px] text-rose-700 mt-0.5">${escapeHtml(a.lockedReason || '')}</div>
+                </div>
+                <button type="button" onclick="hrUnlockAccount('${escapeHtml(a.empId)}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition">🔓 فك القفل + تصفير الجهاز</button>
+              </div>
+            `).join('');
+          }
+        }
+
+        const events = Array.isArray(data.recentEvents) ? data.recentEvents : [];
+        const eEl = document.getElementById('sec-events-list');
+        if (eEl) {
+          if (!events.length) {
+            eEl.innerHTML = '<div class="text-slate-400">لا توجد مخالفات مسجّلة.</div>';
+          } else {
+            eEl.innerHTML = events.map(ev => `
+              <div class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5 flex items-center justify-between gap-2">
+                <span><strong>${escapeHtml(ev.empAr || ev.empId)}</strong> — ${escapeHtml(ev.eventType)}: ${escapeHtml(ev.details || '')}</span>
+                <span class="text-[10px] text-slate-400 shrink-0">${ev.createdAt ? new Date(ev.createdAt).toLocaleString('ar-EG') : ''}</span>
+              </div>
+            `).join('');
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function hrUnlockAccount(empId) {
+      if (!sbClient || !getSessionToken()) return;
+      try {
+        const { data, error } = await sbClient.rpc('app_admin_unlock_account', {
+          p_token: getSessionToken(),
+          p_emp_id: empId,
+          p_reset_device: true
+        });
+        if (error || !data || !data.ok) {
+          showToast('تعذر فك قفل الحساب', 'error');
+          return;
+        }
+        showToast('تم فك قفل الحساب وتصفير جهازه بنجاح!', 'success');
+        loadSecurityOverview();
+        refreshAll();
+      } catch (e) {
+        showToast('حدث خطأ أثناء الاتصال', 'error');
+      }
     }
 
     function exportLogsCsv() {
