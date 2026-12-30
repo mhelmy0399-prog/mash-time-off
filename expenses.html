@@ -1,0 +1,1558 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MASH Expenses — المصروفات وبدلات الانتقال</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { font-family: 'Cairo', system-ui, -apple-system, sans-serif; }
+    body { background: linear-gradient(135deg, #f0f9ff 0%, #f8fafc 45%, #ecfdf5 100%); min-height: 100vh; }
+    .glass { background: rgba(255,255,255,.94); backdrop-filter: blur(12px); }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-2xl shadow-xl text-xs font-extrabold text-white transition-all max-w-[92vw] text-center"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 glass border-b border-slate-200 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-lg shadow-sm shrink-0">💸</div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <h1 class="text-[13px] sm:text-base font-extrabold text-slate-900 whitespace-nowrap">MASH Expenses</h1>
+            <span id="exp-mode-badge" class="hidden text-[9px] sm:text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0">معاينة</span>
+          </div>
+          <p id="exp-user-sub" class="text-[11px] text-slate-500 font-semibold truncate">المصروفات وبدلات الانتقال • ماش بريمير</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <a href="index.html" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition">
+          <span>🏠</span><span class="hidden sm:inline">البوابة</span>
+        </a>
+        <div class="relative">
+          <button type="button" onclick="toggleExpNotifs()" class="relative w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-sm">
+            <span>🔔</span>
+            <span id="exp-notif-badge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center">0</span>
+          </button>
+          <div id="exp-notif-panel" class="hidden fixed sm:absolute top-16 sm:top-11 left-3 right-3 sm:left-0 sm:right-auto sm:w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+            <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <span class="text-xs font-extrabold">الإشعارات</span>
+              <button type="button" onclick="markAllExpNotifsRead()" class="text-[10px] font-bold text-sky-700 hover:underline">قراءة الكل</button>
+            </div>
+            <div id="exp-notif-list" class="max-h-64 overflow-y-auto divide-y divide-slate-100 text-xs">
+              <div class="p-4 text-center text-slate-400">لا توجد إشعارات حالياً</div>
+            </div>
+          </div>
+        </div>
+        <button id="exp-lang-btn" type="button" onclick="toggleLang()" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">EN</button>
+      </div>
+    </div>
+
+    <!-- Dedicated Full-Width Navigation Tabs (Mobile Friendly) -->
+    <nav class="max-w-6xl mx-auto px-4 border-t border-slate-100 flex items-center gap-1 overflow-x-auto">
+      <button id="tab-emp" type="button" onclick="switchTab('emp')" class="px-4 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 border-amber-600 text-amber-700 whitespace-nowrap">🧾 بوابة الموظف</button>
+      <button id="tab-mgr" type="button" onclick="switchTab('mgr')" class="px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">👥 طلبات فريقي</button>
+      <button id="tab-hr" type="button" onclick="switchTab('hr')" class="px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">🛡️ لوحة الـ HR</button>
+    </nav>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-5 space-y-5">
+    <!-- TAB 1: EMPLOYEE PORTAL -->
+    <section id="view-emp" class="space-y-5">
+      <!-- Top Summary Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <!-- Daily Verification Code -->
+        <div class="rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 shadow-md flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-bold text-slate-300">🔐 كود التحقق اليومي</div>
+            <div id="daily-code-display" class="text-3xl font-black tracking-widest tabular-nums mt-1 text-amber-300">----</div>
+            <div class="text-[10px] text-slate-300 mt-1">اكتبه بخط إيدك على التذكرة/الإيصال قبل التصوير</div>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center text-2xl shrink-0">✍️</div>
+        </div>
+
+        <!-- Car & License Rate Badge -->
+        <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-slate-600">معدل الصرف المعتمد لحسابك</span>
+            <span id="my-car-badge" class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">بدون عربية</span>
+          </div>
+          <div class="flex items-baseline gap-1.5 mt-2">
+            <span id="my-rate-display" class="text-3xl font-black text-emerald-700 tabular-nums">1.25</span>
+            <span class="text-xs font-bold text-slate-500">ج.م / كم</span>
+          </div>
+          <div id="my-license-note" class="text-[10px] text-slate-500 mt-1">لا يُفعّل معدل 2.25 إلا بعد اعتماد العربية ورخصة القيادة السارية من الـ HR.</div>
+        </div>
+
+        <!-- Rule Card -->
+        <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+          <div class="text-xs font-extrabold text-slate-600">قاعدة الاحتساب الرسمية</div>
+          <div class="text-xs text-slate-600 leading-relaxed mt-1.5">
+            • تُحسب المسافة <strong>خطوة بخطوة</strong> باعتماد <strong>أسرع/أقصر مسار رئيسي على Google Maps</strong> (ولو فيه طريق بكارتة يُرفق إيصال الكارتة).<br/>
+            • عند تجاوز <strong class="text-amber-700 tabular-nums" id="rule-min-km">100</strong> كم يومياً: يُضرب <strong>كامل الإجمالي × المعدل</strong>.<br/>
+            • بدل البيات الثابت: <strong class="text-sky-700 tabular-nums" id="rule-overnight">450</strong> ج.م.
+          </div>
+        </div>
+      </div>
+
+      <!-- Route Builder & Claim Form -->
+      <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">تقديم طلب مصروفات يومي</h2>
+            <p class="text-[11px] text-slate-500 font-semibold">لا يمكنك كتابة الكيلومترات أو المبلغ يدوياً — النظام يحسب تلقائياً من قاعدة المسافات.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="text-[11px] font-bold text-slate-600">تاريخ الرحلة:</label>
+            <input id="claim-date" type="date" onchange="refreshDailyCode()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold" />
+          </div>
+        </div>
+
+        <!-- Step-by-step Legs -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold text-slate-700">مسار الرحلة (كل خطوة ورا بعضها)</h3>
+            <button type="button" onclick="addRouteLeg()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold transition shadow-sm">+ إضافة خطوة جديدة</button>
+          </div>
+          <div id="legs-container" class="space-y-3"></div>
+        </div>
+
+        <!-- Travel Mode Selector (Mutually Exclusive: KM Allowance OR Bus/Train Ticket) -->
+        <div class="rounded-2xl bg-amber-50/70 border border-amber-200 p-3 space-y-2">
+          <div class="text-xs font-extrabold text-slate-800">اختر طريقة احتساب المصروف (لا يُجمع بين الاثنين):</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="mode-km-btn" type="button" onclick="setExpenseMode('km')" class="px-3.5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition shadow-sm">
+              <span>🚗 بدل كيلومترات (حسب المسافة)</span>
+            </button>
+            <button id="mode-ticket-btn" type="button" onclick="setExpenseMode('ticket')" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-extrabold flex items-center justify-center gap-2 transition">
+              <span>🚌 تذكرة أتوبيس / قطر (بدل المسافة)</span>
+            </button>
+          </div>
+          <div id="mode-hint" class="text-[10px] font-bold text-slate-600">في حالة بدل الكيلومترات: يُحسب فقط إجمالي كم × المعدل (لو عدّى 100 كم).</div>
+        </div>
+
+        <!-- Live Calculation Preview Box -->
+        <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 grid grid-cols-2 lg:grid-cols-4 gap-3 items-center">
+          <div>
+            <div class="text-[10px] font-bold text-slate-500">إجمالي المسافة المحسوبة</div>
+            <div class="text-xl font-black text-slate-900 tabular-nums"><span id="calc-total-km">0</span> <span class="text-xs font-bold">كم</span></div>
+            <div id="calc-elig-badge" class="text-[10px] font-extrabold text-rose-600 mt-0.5">أقل من أو يساوي 100 كم (غير مستحق)</div>
+          </div>
+          <div>
+            <div class="text-[10px] font-bold text-slate-500">بدل الكيلومترات</div>
+            <div class="text-xl font-black text-emerald-700 tabular-nums"><span id="calc-km-amt">0</span> <span class="text-xs font-bold">ج.م</span></div>
+          </div>
+          <div class="space-y-1.5">
+            <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+              <input id="chk-overnight" type="checkbox" onchange="recalcClaim()" class="w-4 h-4 rounded accent-sky-600" />
+              <span>بدل بيات (+<span id="lbl-overnight">450</span> ج.م)</span>
+            </label>
+            <div id="bus-input-wrap" class="hidden flex items-center gap-1.5">
+              <label class="text-[11px] font-bold text-sky-700 shrink-0">قيمة التذكرة:</label>
+              <input id="inp-bus" type="number" min="0" step="1" value="0" oninput="recalcClaim()" class="w-24 px-2 py-1 rounded-lg border-2 border-sky-400 bg-white text-xs font-bold tabular-nums" />
+              <span class="text-[10px] text-slate-500">ج.م</span>
+            </div>
+          </div>
+          <div class="rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-3 text-center">
+            <div class="text-[10px] font-bold text-emerald-100">الإجمالي النهائي</div>
+            <div class="text-2xl font-black tabular-nums"><span id="calc-total-amt">0</span> <span class="text-xs">ج.م</span></div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <input id="claim-notes" type="text" placeholder="ملاحظات اختيارية (اسم العميل/المأمورية/رقم التذكرة)..." class="flex-1 min-w-[220px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold" />
+          <button id="btn-submit-claim" type="button" onclick="submitClaim()" class="px-6 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-extrabold transition shadow-md">✓ إرسال الطلب للمدير والـ HR</button>
+        </div>
+      </div>
+
+      <!-- My Claims History -->
+      <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm space-y-3">
+        <h3 class="text-sm font-extrabold text-slate-900">سجل طلبات المصروفات الخاصة بي</h3>
+        <div id="my-claims-list" class="space-y-3 text-xs text-slate-500">لا توجد طلبات مسجلة بعد.</div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MANAGER VIEW -->
+    <section id="view-mgr" class="hidden space-y-4">
+      <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">طلبات مصروفات فريقي</h2>
+            <p class="text-[11px] text-slate-500 font-semibold">راجع الصور الحية (ومعها كود التحقق اليومي) والمسار على Google Maps قبل الموافقة.</p>
+          </div>
+          <select id="mgr-filter" onchange="renderManagerView()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold">
+            <option value="all">كل الطلبات</option>
+            <option value="pending">بانتظار موافقتي</option>
+            <option value="decided">تم اتخاذ قرار</option>
+          </select>
+        </div>
+        <div id="mgr-claims-list" class="space-y-3 text-xs text-slate-500">لا توجد طلبات للفريق حالياً.</div>
+      </div>
+    </section>
+
+    <!-- TAB 3: HR ADMIN VIEW -->
+    <section id="view-hr" class="hidden space-y-5">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
+          <div class="text-[11px] font-bold text-slate-500">إجمالي الطلبات</div>
+          <div id="hr-kpi-count" class="text-2xl font-black text-slate-900 tabular-nums mt-1">0</div>
+        </div>
+        <div class="rounded-2xl bg-amber-50 border border-amber-100 p-4 shadow-sm">
+          <div class="text-[11px] font-bold text-amber-700">بانتظار اعتماد الـ HR</div>
+          <div id="hr-kpi-pending" class="text-2xl font-black text-amber-900 tabular-nums mt-1">0</div>
+        </div>
+        <div class="rounded-2xl bg-emerald-50 border border-emerald-100 p-4 shadow-sm">
+          <div class="text-[11px] font-bold text-emerald-700">إجمالي المعتمد للصرف</div>
+          <div id="hr-kpi-approved-amt" class="text-2xl font-black text-emerald-900 tabular-nums mt-1">0 ج</div>
+        </div>
+        <div class="rounded-2xl bg-rose-50 border border-rose-100 p-4 shadow-sm">
+          <div class="text-[11px] font-bold text-rose-700">تنبيهات أمنية / تزوير</div>
+          <div id="hr-kpi-anomaly" class="text-2xl font-black text-rose-900 tabular-nums mt-1">0</div>
+        </div>
+      </div>
+
+      <!-- HR Export + Settings -->
+      <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-slate-900">⚙️ إعدادات الحساب وتصدير المرتبات</h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="exportExpensesCsv()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition shadow-sm">⬇ تقرير تفصيلي شامل (بكل خطوة وقرية)</button>
+            <button type="button" onclick="exportManagerSummaryCsv()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold transition shadow-sm">📊 ملخص المديرين والأقسام</button>
+            <button type="button" onclick="exportDistancesCsv()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold transition shadow-sm">🗺️ تقرير المناطق والمسافات</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">حد الكيلومتر (أكثر من)</label>
+            <input id="set-min-km" type="number" step="1" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">معدل العربية (ج/كم)</label>
+            <input id="set-rate-car" type="number" step="0.05" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">معدل بدون عربية (ج/كم)</label>
+            <input id="set-rate-nocar" type="number" step="0.05" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">بدل البيات الثابت (ج)</label>
+            <input id="set-overnight" type="number" step="10" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold tabular-nums" />
+          </div>
+          <button type="button" onclick="saveSettings()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition">حفظ الإعدادات</button>
+        </div>
+      </div>
+
+      <!-- HR Final Approvals -->
+      <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm space-y-3">
+        <h3 class="text-sm font-extrabold text-slate-900">الاعتماد النهائي لطلبات المصروفات (HR)</h3>
+        <div id="hr-claims-list" class="space-y-3 text-xs text-slate-500">لا توجد طلبات حالياً.</div>
+      </div>
+
+      <!-- Car & Driving License Verification Panel -->
+      <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900">🚗 مراجعة السيارات ورخص القيادة (شرط الـ 2.25 ج/كم)</h3>
+            <p class="text-[11px] text-slate-500">أي موظف بدون عربية أو برخصة منتهية/غير معتمدة بينزل تلقائياً لمعدل 1.25.</p>
+          </div>
+          <input id="car-search" type="text" oninput="renderHrCars()" placeholder="بحث بالكود أو الاسم..." class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs w-48" />
+        </div>
+        <div id="hr-cars-list" class="overflow-x-auto text-xs"></div>
+      </div>
+
+      <!-- Locked Distance Matrix Panel -->
+      <div class="rounded-3xl bg-white border border-slate-200 p-5 shadow-sm space-y-3">
+        <h3 class="text-sm font-extrabold text-slate-900">🗺️ جدول المسافات المقفول (Google Maps Cache)</h3>
+        <p class="text-[11px] text-slate-500">بيتبني تلقائياً أول ما موظف يطلب أي مسار جديد — عدّل الرقم مرة واحدة لرقم Google Maps الدقيق ويتثبّت لكل الشركة.</p>
+        <div id="hr-distances-list" class="overflow-x-auto text-xs"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- In-App Live Camera Modal (Prevents Gallery / Photo Picker) -->
+  <div id="live-cam-modal" class="hidden fixed inset-0 z-[150] bg-slate-950 flex flex-col">
+    <div class="px-4 py-3 flex items-center justify-between text-white border-b border-white/10">
+      <div>
+        <div class="text-sm font-extrabold">📸 الكاميرا الحية (مباشر فقط)</div>
+        <div id="cam-code-hint" class="text-[11px] text-amber-300 font-bold">تأكد من ظهور كود التحقق اليومي بخط يدك</div>
+      </div>
+      <button type="button" onclick="closeLiveCamera()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-extrabold">إغلاق ✕</button>
+    </div>
+    <div class="flex-1 relative flex items-center justify-center overflow-hidden bg-black">
+      <video id="live-cam-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+      <div id="live-cam-error" class="hidden absolute inset-0 flex items-center justify-center p-6 text-center text-white text-xs leading-relaxed bg-slate-900/95">
+        <div>
+          <div class="text-2xl mb-2">⚠️</div>
+          <div class="font-extrabold text-sm mb-1">تعذر فتح الكاميرا داخل هذه النافذة</div>
+          <div class="text-slate-300">لو أنت فاتح من معاينة أو تطبيق داخلي، افتح الرابط في متصفح <strong>Google Chrome</strong> واسمح بإذن الكاميرا لتصوير الإثبات الحي.</div>
+        </div>
+      </div>
+    </div>
+    <div class="p-4 bg-slate-950 border-t border-white/10 flex items-center justify-center gap-4">
+      <button id="btn-snap-cam" type="button" onclick="snapLiveCamera()" class="px-8 py-3.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-black shadow-lg transition">⬤ التقاط وختم الصورة</button>
+    </div>
+  </div>
+
+  <!-- Claim Details Review Modal (Manager / HR / Employee) -->
+  <div id="claim-detail-modal" class="hidden fixed inset-0 z-[140] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col" style="max-height:88dvh;">
+      <div class="px-5 py-4 bg-gradient-to-l from-slate-900 to-slate-800 text-white flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h3 id="cd-title" class="text-sm sm:text-base font-extrabold">تفاصيل طلب المصروفات</h3>
+          <p id="cd-sub" class="text-[11px] text-slate-300 mt-0.5">—</p>
+        </div>
+        <button type="button" onclick="closeClaimDetailModal()" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-bold flex items-center justify-center shrink-0">✕</button>
+      </div>
+      <div id="cd-body" class="p-5 overflow-y-auto space-y-4 text-xs flex-1"></div>
+      <div id="cd-footer" class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2 shrink-0"></div>
+    </div>
+  </div>
+
+  <!-- Searchable Egypt Centers Datalist -->
+  <!-- Clean Searchable Center / Village Picker Modal (Replaces buggy Android datalist!) -->
+  <div id="center-picker-modal" class="hidden fixed inset-0 z-[160] bg-slate-900/70 backdrop-blur-sm flex items-start justify-center p-3 pt-6 sm:pt-12">
+    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col" style="max-height:78dvh;">
+      <div class="px-4 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+        <div class="text-sm font-extrabold" id="cp-title">🔍 اختر المركز أو القرية</div>
+        <button type="button" onclick="closeCenterPicker()" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-bold flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-3 border-b border-slate-100 bg-slate-50 shrink-0">
+        <input id="cp-search-input" type="text" oninput="onCenterPickerInput(this.value)" placeholder="اكتب اسم المركز أو القرية (مثلاً: السيفا، طوخ، قها، أبو حماد)..." class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-amber-400 bg-white text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-300" autocomplete="off" />
+        <div id="cp-status" class="text-[10px] font-bold text-slate-500 mt-1.5 px-1">يعرض مراكز مصر المسجلة + بحث مباشر عن أي قرية في مصر</div>
+      </div>
+      <div id="cp-results" class="overflow-y-auto divide-y divide-slate-100 flex-1 text-xs"></div>
+    </div>
+  </div>
+
+  <script>
+    // ============================================================
+    // Config & Egypt Centers Master List (27 Governorates + Key Markaz)
+    // ============================================================
+    const SUPABASE_URL = 'https://mmfwjyvfzvnnljpcgeas.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_-U8-1KuFK2bNDBAajirxqA_USVzYB1v';
+    const TOKEN_KEY = 'mash_secure_token_v1';
+    const LANG_KEY = 'mash_hr_lang_v1';
+
+    const EGYPT_CENTERS = [
+      // القاهرة
+      { id: 'القاهرة - مدينة نصر', lat: 30.0511, lng: 31.3656 },
+      { id: 'القاهرة - مصر الجديدة', lat: 30.0866, lng: 31.3225 },
+      { id: 'القاهرة - التجمع الخامس', lat: 30.0151, lng: 31.4386 },
+      { id: 'القاهرة - التجمع الأول', lat: 30.0566, lng: 31.4259 },
+      { id: 'القاهرة - الشروق', lat: 30.1450, lng: 31.6290 },
+      { id: 'القاهرة - مدينة بدر', lat: 30.1355, lng: 31.7160 },
+      { id: 'القاهرة - العاصمة الإدارية', lat: 30.0131, lng: 31.7500 },
+      { id: 'القاهرة - المعادي', lat: 29.9602, lng: 31.2569 },
+      { id: 'القاهرة - شبرا مصر', lat: 30.0882, lng: 31.2464 },
+      { id: 'القاهرة - عين شمس', lat: 30.1310, lng: 31.3189 },
+      { id: 'القاهرة - المرج', lat: 30.1636, lng: 31.3358 },
+      { id: 'القاهرة - المطرية', lat: 30.1213, lng: 31.3139 },
+      { id: 'القاهرة - حلوان', lat: 29.8414, lng: 31.3008 },
+      { id: 'القاهرة - 15 مايو', lat: 29.8300, lng: 31.3650 },
+      { id: 'القاهرة - وسط البلد / رمسيس', lat: 30.0444, lng: 31.2357 },
+      // الجيزة
+      { id: 'الجيزة - الدقي / المهندسين', lat: 30.0385, lng: 31.2122 },
+      { id: 'الجيزة - الهرم / فيصل', lat: 29.9923, lng: 31.1492 },
+      { id: 'الجيزة - 6 أكتوبر', lat: 29.9285, lng: 30.9188 },
+      { id: 'الجيزة - الشيخ زايد', lat: 30.0449, lng: 30.9756 },
+      { id: 'الجيزة - إمبابة', lat: 30.0725, lng: 31.2089 },
+      { id: 'الجيزة - الوراق', lat: 30.1045, lng: 31.2243 },
+      { id: 'الجيزة - أوسيم', lat: 30.1214, lng: 31.1356 },
+      { id: 'الجيزة - كرداسة', lat: 30.0308, lng: 31.1114 },
+      { id: 'الجيزة - أبو النمرس', lat: 29.9617, lng: 31.2128 },
+      { id: 'الجيزة - الحوامدية', lat: 29.9031, lng: 31.2581 },
+      { id: 'الجيزة - البدرشين', lat: 29.8492, lng: 31.2690 },
+      { id: 'الجيزة - العياط', lat: 29.6197, lng: 31.2586 },
+      { id: 'الجيزة - الصف', lat: 29.5647, lng: 31.2817 },
+      { id: 'الجيزة - أطفيح', lat: 29.4097, lng: 31.2533 },
+      { id: 'الجيزة - منشأة القناطر', lat: 30.1656, lng: 31.0878 },
+      { id: 'الجيزة - الواحات البحرية', lat: 28.3489, lng: 28.8644 },
+      // القليوبية (تشمل قها، القناطر، الخانكة، شبين القناطر، كفر شكر)
+      { id: 'القليوبية - قها', lat: 30.2836, lng: 31.2019 },
+      { id: 'القليوبية - القناطر الخيرية', lat: 30.1939, lng: 31.1333 },
+      { id: 'القليوبية - شبين القناطر', lat: 30.3125, lng: 31.3208 },
+      { id: 'القليوبية - الخانكة', lat: 30.2147, lng: 31.3681 },
+      { id: 'القليوبية - الخصوص', lat: 30.1578, lng: 31.3092 },
+      { id: 'القليوبية - قليوب', lat: 30.1792, lng: 31.2056 },
+      { id: 'القليوبية - شبرا الخيمة', lat: 30.1286, lng: 31.2422 },
+      { id: 'القليوبية - العبور', lat: 30.2286, lng: 31.4793 },
+      { id: 'القليوبية - طوخ', lat: 30.3549, lng: 31.2011 },
+      { id: 'القليوبية - بنها', lat: 30.4660, lng: 31.1848 },
+      { id: 'القليوبية - كفر شكر', lat: 30.5489, lng: 31.2606 },
+      // الشرقية (تشمل أبو حماد، أبو كبير، الحسينية، ههيا، كفر صقر...)
+      { id: 'الشرقية - الزقازيق', lat: 30.5877, lng: 31.5020 },
+      { id: 'الشرقية - أبو حماد', lat: 30.5333, lng: 31.6667 },
+      { id: 'الشرقية - أبو كبير', lat: 30.7253, lng: 31.6717 },
+      { id: 'الشرقية - العاشر من رمضان', lat: 30.2968, lng: 31.7419 },
+      { id: 'الشرقية - بلبيس', lat: 30.4197, lng: 31.5619 },
+      { id: 'الشرقية - منيا القمح', lat: 30.5142, lng: 31.3489 },
+      { id: 'الشرقية - مشتول السوق', lat: 30.3622, lng: 31.3686 },
+      { id: 'الشرقية - ههيا', lat: 30.6725, lng: 31.5867 },
+      { id: 'الشرقية - الإبراهيمية', lat: 30.7186, lng: 31.5647 },
+      { id: 'الشرقية - ديرب نجم', lat: 30.7586, lng: 31.4547 },
+      { id: 'الشرقية - فاقوس', lat: 30.7289, lng: 31.7995 },
+      { id: 'الشرقية - الحسينية', lat: 30.8617, lng: 31.9183 },
+      { id: 'الشرقية - كفر صقر', lat: 30.7994, lng: 31.6228 },
+      { id: 'الشرقية - أولاد صقر', lat: 30.9281, lng: 31.6939 },
+      { id: 'الشرقية - الصالحية الجديدة', lat: 30.6356, lng: 31.9644 },
+      { id: 'الشرقية - القرين', lat: 30.6064, lng: 31.7372 },
+      // البحيرة (تشمل أبو حمص، المحمودية، رشيد، إيتاي البارود، كوم حمادة...)
+      { id: 'البحيرة - دمنهور', lat: 31.0341, lng: 30.4682 },
+      { id: 'البحيرة - أبو حمص', lat: 31.0972, lng: 30.3114 },
+      { id: 'البحيرة - كفر الدوار', lat: 31.1338, lng: 30.1297 },
+      { id: 'البحيرة - المحمودية', lat: 31.1833, lng: 30.5250 },
+      { id: 'البحيرة - رشيد', lat: 31.4044, lng: 30.4164 },
+      { id: 'البحيرة - إدكو', lat: 31.3094, lng: 30.3008 },
+      { id: 'البحيرة - أبو المطامير', lat: 30.9103, lng: 30.1750 },
+      { id: 'البحيرة - حوش عيسى', lat: 30.9125, lng: 30.2897 },
+      { id: 'البحيرة - الدلنجات', lat: 30.8286, lng: 30.5389 },
+      { id: 'البحيرة - كوم حمادة', lat: 30.7611, lng: 30.7031 },
+      { id: 'البحيرة - إيتاي البارود', lat: 30.8869, lng: 30.6644 },
+      { id: 'البحيرة - شبراخيت', lat: 31.0339, lng: 30.7131 },
+      { id: 'البحيرة - الرحمانية', lat: 31.1069, lng: 30.6425 },
+      { id: 'البحيرة - وادي النطرون', lat: 30.3767, lng: 30.3522 },
+      { id: 'البحيرة - النوبارية', lat: 30.6667, lng: 30.0667 },
+      // الدقهلية
+      { id: 'الدقهلية - المنصورة', lat: 31.0409, lng: 31.3785 },
+      { id: 'الدقهلية - طلخا', lat: 31.0539, lng: 31.3778 },
+      { id: 'الدقهلية - نبروه', lat: 31.0644, lng: 31.2603 },
+      { id: 'الدقهلية - بلقاس', lat: 31.2131, lng: 31.3564 },
+      { id: 'الدقهلية - شربين', lat: 31.1964, lng: 31.5250 },
+      { id: 'الدقهلية - دكرنس', lat: 31.0886, lng: 31.5947 },
+      { id: 'الدقهلية - منية النصر', lat: 31.1233, lng: 31.6442 },
+      { id: 'الدقهلية - المنزلة', lat: 31.1583, lng: 31.9369 },
+      { id: 'الدقهلية - المطرية', lat: 31.1819, lng: 32.0319 },
+      { id: 'الدقهلية - ميت غمر', lat: 30.7155, lng: 31.2610 },
+      { id: 'الدقهلية - أجا', lat: 30.9417, lng: 31.2925 },
+      { id: 'الدقهلية - السنبلاوين', lat: 30.8806, lng: 31.4611 },
+      { id: 'الدقهلية - تمي الأمديد', lat: 30.9558, lng: 31.5150 },
+      { id: 'الدقهلية - بني عبيد', lat: 31.0317, lng: 31.6350 },
+      // الغربية
+      { id: 'الغربية - طنطا', lat: 30.7865, lng: 31.0004 },
+      { id: 'الغربية - المحلة الكبرى', lat: 30.9706, lng: 31.1669 },
+      { id: 'الغربية - كفر الزيات', lat: 30.8266, lng: 30.8165 },
+      { id: 'الغربية - زفتى', lat: 30.7142, lng: 31.2442 },
+      { id: 'الغربية - السنطة', lat: 30.7492, lng: 31.1325 },
+      { id: 'الغربية - بسيون', lat: 30.9403, lng: 30.8136 },
+      { id: 'الغربية - قطور', lat: 30.9675, lng: 30.9597 },
+      { id: 'الغربية - سمنود', lat: 30.9617, lng: 31.2392 },
+      // المنوفية
+      { id: 'المنوفية - شبين الكوم', lat: 30.5526, lng: 31.0090 },
+      { id: 'المنوفية - منوف', lat: 30.4660, lng: 30.9319 },
+      { id: 'المنوفية - أشمون', lat: 30.2969, lng: 30.9767 },
+      { id: 'المنوفية - الباجور', lat: 30.4294, lng: 31.0358 },
+      { id: 'المنوفية - قويسنا', lat: 30.5629, lng: 31.1489 },
+      { id: 'المنوفية - بركة السبع', lat: 30.6331, lng: 31.0844 },
+      { id: 'المنوفية - تلا', lat: 30.6808, lng: 30.9428 },
+      { id: 'المنوفية - الشهداء', lat: 30.5944, lng: 30.8986 },
+      { id: 'المنوفية - السادات', lat: 30.3694, lng: 30.5136 },
+      // كفر الشيخ
+      { id: 'كفر الشيخ - كفر الشيخ', lat: 31.1107, lng: 30.9388 },
+      { id: 'كفر الشيخ - دسوق', lat: 31.1326, lng: 30.6479 },
+      { id: 'كفر الشيخ - فوه', lat: 31.2036, lng: 30.5489 },
+      { id: 'كفر الشيخ - مطوبس', lat: 31.2928, lng: 30.5256 },
+      { id: 'كفر الشيخ - سيدي سالم', lat: 31.2711, lng: 30.7867 },
+      { id: 'كفر الشيخ - قلين', lat: 31.0456, lng: 30.8556 },
+      { id: 'كفر الشيخ - بيلا', lat: 31.1753, lng: 31.2194 },
+      { id: 'كفر الشيخ - الحامول', lat: 31.3114, lng: 31.1486 },
+      { id: 'كفر الشيخ - الرياض', lat: 31.2367, lng: 30.9469 },
+      { id: 'كفر الشيخ - بلطيم / البرلس', lat: 31.5519, lng: 31.0956 },
+      // الإسكندرية
+      { id: 'الإسكندرية - محرم بك / وسط البلد', lat: 31.1981, lng: 29.9192 },
+      { id: 'الإسكندرية - سموحة / سيدي جابر', lat: 31.2156, lng: 29.9553 },
+      { id: 'الإسكندرية - المنتزه / العصافرة', lat: 31.2816, lng: 30.0159 },
+      { id: 'الإسكندرية - العجمي', lat: 31.1067, lng: 29.7847 },
+      { id: 'الإسكندرية - العامرية', lat: 31.0189, lng: 29.7972 },
+      { id: 'الإسكندرية - برج العرب', lat: 30.9167, lng: 29.5333 },
+      // دمياط والقناة
+      { id: 'دمياط - دمياط', lat: 31.4165, lng: 31.8133 },
+      { id: 'دمياط - دمياط الجديدة', lat: 31.4365, lng: 31.6789 },
+      { id: 'دمياط - فارسكور', lat: 31.3292, lng: 31.7167 },
+      { id: 'دمياط - الزرقا', lat: 31.2094, lng: 31.6317 },
+      { id: 'دمياط - كفر سعد', lat: 31.3536, lng: 31.6889 },
+      { id: 'بورسعيد - بورسعيد', lat: 31.2653, lng: 32.3019 },
+      { id: 'الإسماعيلية - الإسماعيلية', lat: 30.5965, lng: 32.2715 },
+      { id: 'الإسماعيلية - فايد', lat: 30.3267, lng: 32.3000 },
+      { id: 'الإسماعيلية - التل الكبير', lat: 30.5567, lng: 31.7850 },
+      { id: 'الإسماعيلية - القصاصين', lat: 30.5625, lng: 31.9467 },
+      { id: 'الإسماعيلية - القنطرة غرب', lat: 30.8511, lng: 32.3089 },
+      { id: 'الإسماعيلية - أبو صوير', lat: 30.5733, lng: 32.1047 },
+      { id: 'السويس - السويس', lat: 29.9668, lng: 32.5498 },
+      // الفيوم وبني سويف
+      { id: 'الفيوم - الفيوم', lat: 29.3084, lng: 30.8428 },
+      { id: 'الفيوم - سنورس', lat: 29.4067, lng: 30.8672 },
+      { id: 'الفيوم - طامية', lat: 29.4772, lng: 30.9619 },
+      { id: 'الفيوم - إطسا', lat: 29.2367, lng: 30.7897 },
+      { id: 'الفيوم - أبشواي', lat: 29.3578, lng: 30.6819 },
+      { id: 'بني سويف - بني سويف', lat: 29.0661, lng: 31.0994 },
+      { id: 'بني سويف - الواسطى', lat: 29.3372, lng: 31.2056 },
+      { id: 'بني سويف - ناصر', lat: 29.1464, lng: 31.1264 },
+      { id: 'بني سويف - إهناسيا', lat: 29.0850, lng: 30.9344 },
+      { id: 'بني سويف - ببا', lat: 28.9258, lng: 30.9850 },
+      { id: 'بني سويف - سمسطا', lat: 28.9181, lng: 30.8539 },
+      { id: 'بني سويف - الفشن', lat: 28.8236, lng: 30.8969 },
+      // المنيا
+      { id: 'المنيا - المنيا', lat: 28.0871, lng: 30.7618 },
+      { id: 'المنيا - مغاغة', lat: 28.6486, lng: 30.8414 },
+      { id: 'المنيا - بني مزار', lat: 28.5008, lng: 30.8000 },
+      { id: 'المنيا - مطاي', lat: 28.4167, lng: 30.7783 },
+      { id: 'المنيا - سمالوط', lat: 28.3119, lng: 30.7100 },
+      { id: 'المنيا - أبو قرقاص', lat: 27.9317, lng: 30.8383 },
+      { id: 'المنيا - ملوي', lat: 27.7314, lng: 30.8416 },
+      { id: 'المنيا - دير مواس', lat: 27.6414, lng: 30.8489 },
+      // أسيوط وسوهاج
+      { id: 'أسيوط - أسيوط', lat: 27.1809, lng: 31.1837 },
+      { id: 'أسيوط - ديروط', lat: 27.5567, lng: 30.8075 },
+      { id: 'أسيوط - القوصية', lat: 27.4397, lng: 30.8186 },
+      { id: 'أسيوط - منفلوط', lat: 27.3117, lng: 30.9694 },
+      { id: 'أسيوط - أبنوب', lat: 27.2697, lng: 31.1508 },
+      { id: 'أسيوط - أبو تيج', lat: 27.0439, lng: 31.3186 },
+      { id: 'أسيوط - صدفا', lat: 26.9467, lng: 31.3667 },
+      { id: 'أسيوط - البداري', lat: 26.9922, lng: 31.4158 },
+      { id: 'سوهاج - سوهاج', lat: 26.5569, lng: 31.6948 },
+      { id: 'سوهاج - طما', lat: 26.9056, lng: 31.4256 },
+      { id: 'سوهاج - طهطا', lat: 26.7689, lng: 31.5021 },
+      { id: 'سوهاج - المراغة', lat: 26.6961, lng: 31.6008 },
+      { id: 'سوهاج - جهينة', lat: 26.7372, lng: 31.4981 },
+      { id: 'سوهاج - أخميم', lat: 26.5647, lng: 31.7458 },
+      { id: 'سوهاج - جرجا', lat: 26.3383, lng: 31.8917 },
+      { id: 'سوهاج - البلينا', lat: 26.2356, lng: 32.0044 },
+      { id: 'سوهاج - دار السلام', lat: 26.2719, lng: 32.0547 },
+      // قنا والأقصر وأسوان
+      { id: 'قنا - قنا', lat: 26.1551, lng: 32.7160 },
+      { id: 'قنا - أبو تشت', lat: 26.1156, lng: 32.0569 },
+      { id: 'قنا - نجع حمادي', lat: 26.0489, lng: 32.2414 },
+      { id: 'قنا - فرشوط', lat: 26.0531, lng: 32.1642 },
+      { id: 'قنا - دشنا', lat: 26.1244, lng: 32.4731 },
+      { id: 'قنا - قوص', lat: 25.9144, lng: 32.7628 },
+      { id: 'قنا - نقادة', lat: 25.9014, lng: 32.7278 },
+      { id: 'الأقصر - الأقصر', lat: 25.6872, lng: 32.6396 },
+      { id: 'الأقصر - أرمنت', lat: 25.6228, lng: 32.5333 },
+      { id: 'الأقصر - إسنا', lat: 25.2933, lng: 32.5542 },
+      { id: 'أسوان - أسوان', lat: 24.0889, lng: 32.8998 },
+      { id: 'أسوان - إدفو', lat: 24.9786, lng: 32.8744 },
+      { id: 'أسوان - كوم أمبو', lat: 24.4767, lng: 32.9464 },
+      { id: 'أسوان - دراو', lat: 24.4075, lng: 32.9222 },
+      // البحر الأحمر وسيناء ومطروح والوادي الجديد
+      { id: 'البحر الأحمر - الغردقة', lat: 27.2579, lng: 33.8116 },
+      { id: 'البحر الأحمر - رأس غارب', lat: 28.3594, lng: 33.0778 },
+      { id: 'البحر الأحمر - سفاجا', lat: 26.7469, lng: 33.9389 },
+      { id: 'البحر الأحمر - القصير', lat: 26.1047, lng: 34.2778 },
+      { id: 'مطروح - مرسى مطروح', lat: 31.3543, lng: 27.2373 },
+      { id: 'مطروح - الحمام', lat: 30.8406, lng: 29.3936 },
+      { id: 'مطروح - العلمين', lat: 30.8300, lng: 28.9550 },
+      { id: 'مطروح - الضبعة', lat: 31.0289, lng: 28.4369 },
+      { id: 'مطروح - سيوة', lat: 29.2031, lng: 25.5197 },
+      { id: 'جنوب سيناء - شرم الشيخ', lat: 27.9158, lng: 34.3300 },
+      { id: 'جنوب سيناء - الطور', lat: 28.2364, lng: 33.6256 },
+      { id: 'جنوب سيناء - دهب', lat: 28.5092, lng: 34.5136 },
+      { id: 'شمال سيناء - العريش', lat: 31.1321, lng: 33.8033 },
+      { id: 'الوادي الجديد - الخارجة', lat: 25.4390, lng: 30.5586 }
+    ];
+
+    let sbClient = null;
+    let state = {
+      demoMode: true,
+      lang: 'ar',
+      me: { id: '13551', ar: 'محمد حلمي (معاينة)', line: 'HR', isAdmin: true, isManager: true },
+      settings: { minKmThreshold: 100, rateWithCar: 2.25, rateWithoutCar: 1.25, overnightAmount: 450 },
+      myCar: { hasCar: true, plateNo: 'ق ب 4821', licenseNo: 'EG-2029-88', licenseExpiry: '2028-06-30', licenseVerified: true },
+      claims: [],
+      distances: [
+        { id: 1, fromCenter: 'القاهرة - التجمع الخامس', toCenter: 'الشرقية - الزقازيق', roadKm: 86, verifiedByHr: true, altKm: 118, note: 'المسار الأسرع بالكارتة (86 كم) — بدون كارتة 118 كم' },
+        { id: 2, fromCenter: 'القليوبية - بنها', toCenter: 'الدقهلية - المنصورة', roadKm: 78, verifiedByHr: true },
+        { id: 3, fromCenter: 'القاهرة - مدينة نصر', toCenter: 'الغربية - طنطا', roadKm: 98, verifiedByHr: true }
+      ],
+      cars: [
+        { empId: '13551', empAr: 'محمد حلمي محمد حسيني', line: 'HR', hasCar: true, plateNo: 'ق ب 4821', licenseNo: 'EG-2029-88', licenseExpiry: '2028-06-30', licenseVerified: true },
+        { empId: '10420', empAr: 'أحمد محمود علي (مثال)', line: 'Sales Line 1', hasCar: true, plateNo: 'ط م 7730', licenseNo: 'EG-2025-11', licenseExpiry: '2025-01-15', licenseVerified: true },
+        { empId: '10588', empAr: 'سارة إبراهيم حسن (مثال)', line: 'Sales Line 2', hasCar: false, plateNo: '', licenseNo: '', licenseExpiry: '', licenseVerified: false }
+      ],
+      photoHashes: new Set(),
+      expenseMode: 'km',
+      legs: []
+    };
+
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-2xl shadow-xl text-xs font-extrabold text-white max-w-[92vw] text-center ' +
+        (type === 'error' ? 'bg-rose-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-900');
+      el.classList.remove('hidden');
+      clearTimeout(window._tTimer);
+      window._tTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    function getSessionToken() {
+      try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+    }
+
+    function computeDailyCode(empId, dateStr) {
+      const seed = `${empId}|${dateStr}|MASH2026`;
+      let h = 0;
+      for (let i = 0; i < seed.length; i++) h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
+      return String(1000 + (Math.abs(h) % 9000));
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function findCenter(name) {
+      return EGYPT_CENTERS.find(c => c.id === name) || null;
+    }
+
+    function googleMapsRouteUrl(fromName, toName) {
+      const a = findCenter(fromName), b = findCenter(toName);
+      if (a && b) return `https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=driving`;
+      return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(fromName)}&destination=${encodeURIComponent(toName)}&travelmode=driving`;
+    }
+
+    async function geocodeCustomCenter(name) {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=eg&q=${encodeURIComponent(name + ', Egypt')}`);
+        if (res.ok) {
+          const arr = await res.json();
+          if (arr && arr[0]) return { id: name, lat: parseFloat(arr[0].lat), lng: parseFloat(arr[0].lon) };
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    async function computeRoadKm(fromName, toName) {
+      if (!fromName || !toName || fromName === toName) return { km: 0, verified: false, source: 'same' };
+      const cached = state.distances.find(d =>
+        (d.fromCenter === fromName && d.toCenter === toName) ||
+        (d.fromCenter === toName && d.toCenter === fromName)
+      );
+      if (cached) return { km: Number(cached.roadKm), verified: !!cached.verifiedByHr, source: cached.verifiedByHr ? 'hr_locked' : 'cached' };
+
+      let a = findCenter(fromName), b = findCenter(toName);
+      if (!a && fromName) { a = await geocodeCustomCenter(fromName); if (a) EGYPT_CENTERS.push(a); }
+      if (!b && toName) { b = await geocodeCustomCenter(toName); if (b) EGYPT_CENTERS.push(b); }
+      if (!a || !b) return { km: 0, verified: false, source: 'unknown' };
+
+      // Try free OpenStreetMap OSRM driving router first
+      try {
+        const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`);
+        if (res.ok) {
+          const data = await res.json();
+          const meters = data?.routes?.[0]?.distance;
+          if (meters && meters > 0) {
+            return { km: Math.round((meters / 1000) * 10) / 10, verified: false, source: 'osrm' };
+          }
+        }
+      } catch (e) {}
+
+      // Clean fallback if offline/blocked in preview: Haversine * 1.28 Egypt road factor
+      const est = Math.round(haversineKm(a.lat, a.lng, b.lat, b.lng) * 1.28 * 10) / 10;
+      return { km: est, verified: false, source: 'estimate' };
+    }
+
+    function getMyAppliedRate() {
+      const c = state.myCar || {};
+      const today = new Date().toISOString().slice(0, 10);
+      const validExpiry = !c.licenseExpiry || c.licenseExpiry >= today;
+      if (c.hasCar && c.licenseVerified && validExpiry) return { rate: Number(state.settings.rateWithCar), okCar: true };
+      return { rate: Number(state.settings.rateWithoutCar), okCar: false };
+    }
+
+    function refreshDailyCode() {
+      const d = document.getElementById('claim-date').value || new Date().toISOString().slice(0, 10);
+      document.getElementById('daily-code-display').textContent = computeDailyCode(state.me.id, d);
+    }
+
+    function switchTab(tab) {
+      ['emp', 'mgr', 'hr'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tab) {
+          btn.className = 'px-4 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 border-amber-600 text-amber-700 whitespace-nowrap';
+        } else {
+          btn.className = 'px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap';
+        }
+      });
+      if (tab === 'mgr') renderManagerView();
+      if (tab === 'hr') renderHrView();
+    }
+
+    function toggleLang() {
+      state.lang = state.lang === 'ar' ? 'en' : 'ar';
+      try { localStorage.setItem(LANG_KEY, state.lang); } catch (e) {}
+      document.documentElement.dir = state.lang === 'en' ? 'ltr' : 'rtl';
+      document.getElementById('exp-lang-btn').textContent = state.lang === 'en' ? 'AR' : 'EN';
+    }
+
+    // ============================================================
+    // Route Legs Builder
+    // ============================================================
+    function addRouteLeg(presetFrom = '', presetTo = '') {
+      const lastLeg = state.legs[state.legs.length - 1];
+      const from = presetFrom || (lastLeg ? lastLeg.toCenter : 'القاهرة - التجمع الخامس');
+      const to = presetTo || 'الشرقية - الزقازيق';
+      state.legs.push({
+        fromCenter: from,
+        toCenter: to,
+        roadKm: 0,
+        verified: false,
+        source: 'loading',
+        proofPhoto: '',
+        proofHash: '',
+        gpsLat: null,
+        gpsLng: null,
+        capturedAt: null
+      });
+      const idx = state.legs.length - 1;
+      renderLegs();
+      resolveLegDistance(idx);
+    }
+
+    function removeLeg(idx) {
+      if (state.legs.length <= 1) { showToast('لازم خطوة واحدة على الأقل.', 'info'); return; }
+      state.legs.splice(idx, 1);
+      renderLegs();
+      recalcClaim();
+    }
+
+    async function onLegSelect(idx, field, val) {
+      state.legs[idx][field] = val;
+      await resolveLegDistance(idx);
+    }
+
+    async function resolveLegDistance(idx) {
+      const leg = state.legs[idx];
+      if (!leg) return;
+      const r = await computeRoadKm(leg.fromCenter, leg.toCenter);
+      leg.roadKm = r.km;
+      leg.verified = r.verified;
+      leg.source = r.source;
+      renderLegs();
+      recalcClaim();
+    }
+
+    function centerOptionsHtml(selected) {
+      return EGYPT_CENTERS.map(c =>
+        `<option value="${escapeHtml(c.id)}" ${c.id === selected ? 'selected' : ''}>${escapeHtml(c.id)}</option>`
+      ).join('');
+    }
+
+    function renderLegs() {
+      const box = document.getElementById('legs-container');
+      box.innerHTML = state.legs.map((lg, idx) => {
+        const gUrl = googleMapsRouteUrl(lg.fromCenter, lg.toCenter);
+        const badge = lg.verified
+          ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">✓ معتمدة HR</span>`
+          : `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">${lg.source === 'osrm' ? 'طريق فعلي تلقائي' : 'تقديري (يراجعه HR)'}</span>`;
+        return `
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-[11px] font-extrabold flex items-center justify-center">${idx + 1}</span>
+                <span class="text-xs font-extrabold text-slate-800">خطوة ${idx + 1}</span>
+                ${badge}
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-black text-amber-700 tabular-nums">${lg.roadKm} كم</span>
+                <a href="${gUrl}" target="_blank" rel="noopener" class="text-[10px] font-bold px-2 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">Google Maps ↗</a>
+                <button type="button" onclick="removeLeg(${idx})" class="text-[10px] font-bold px-2 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100">حذف</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-1">من مركز / قرية:</label>
+                <button type="button" onclick="openCenterPicker(${idx}, 'fromCenter')" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 hover:border-amber-400 bg-white text-xs font-bold text-slate-900 flex items-center justify-between gap-2 text-start transition">
+                  <span class="truncate">${escapeHtml(lg.fromCenter)}</span>
+                  <span class="text-amber-600 shrink-0">🔍</span>
+                </button>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-1">إلى مركز / قرية:</label>
+                <button type="button" onclick="openCenterPicker(${idx}, 'toCenter')" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 hover:border-amber-400 bg-white text-xs font-bold text-slate-900 flex items-center justify-between gap-2 text-start transition">
+                  <span class="truncate">${escapeHtml(lg.toCenter)}</span>
+                  <span class="text-amber-600 shrink-0">🔍</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button type="button" onclick="openLiveCamera(${idx})" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold transition shadow-sm">
+                <span>📸 فتح الكاميرا الحية (ممنوع الجاليري)</span>
+              </button>
+              <div class="text-[10px] font-bold ${lg.proofHash ? 'text-emerald-700' : 'text-slate-400'}">
+                ${lg.proofHash ? `✓ تم التصوير والختم (Hash: ${lg.proofHash.slice(0, 8)}...)` : 'لم يتم تصوير إثبات بعد'}
+              </div>
+            </div>
+            ${lg.proofPhoto ? `<img src="${lg.proofPhoto}" alt="proof" class="w-40 h-28 object-cover rounded-xl border border-slate-300 shadow-sm" />` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+
+    function setExpenseMode(mode) {
+      state.expenseMode = mode === 'ticket' ? 'ticket' : 'km';
+      const kmBtn = document.getElementById('mode-km-btn');
+      const tkBtn = document.getElementById('mode-ticket-btn');
+      const busWrap = document.getElementById('bus-input-wrap');
+      const hint = document.getElementById('mode-hint');
+      if (state.expenseMode === 'ticket') {
+        kmBtn.className = 'px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-extrabold flex items-center justify-center gap-2 transition';
+        tkBtn.className = 'px-3.5 py-2.5 rounded-xl bg-sky-600 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition shadow-sm';
+        busWrap.classList.remove('hidden');
+        hint.textContent = 'في حالة تذكرة الأتوبيس/القطر: يُلغى بدل الكيلومترات تلقائياً (0 ج.م) وتُصرف قيمة التذكرة الفعلية فقط (+ البيات إن وُجد).';
+      } else {
+        kmBtn.className = 'px-3.5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition shadow-sm';
+        tkBtn.className = 'px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-extrabold flex items-center justify-center gap-2 transition';
+        busWrap.classList.add('hidden');
+        document.getElementById('inp-bus').value = '0';
+        hint.textContent = 'في حالة بدل الكيلومترات: يُحسب فقط إجمالي كم × المعدل (لو عدّى 100 كم). لا يُجمع مع تذاكر الأتوبيس/القطر.';
+      }
+      recalcClaim();
+    }
+
+    function recalcClaim() {
+      const totalKm = Math.round(state.legs.reduce((s, l) => s + Number(l.roadKm || 0), 0) * 10) / 10;
+      const minKm = Number(state.settings.minKmThreshold);
+      const { rate } = getMyAppliedRate();
+      const isTicket = state.expenseMode === 'ticket';
+      const eligible = !isTicket && totalKm > minKm;
+      const kmAmt = eligible ? Math.round(totalKm * rate * 100) / 100 : 0;
+      const overnight = document.getElementById('chk-overnight').checked ? Number(state.settings.overnightAmount) : 0;
+      const bus = isTicket ? Math.max(0, Number(document.getElementById('inp-bus').value || 0)) : 0;
+      const total = Math.round((kmAmt + overnight + bus) * 100) / 100;
+
+      document.getElementById('calc-total-km').textContent = totalKm;
+      document.getElementById('calc-km-amt').textContent = kmAmt;
+      document.getElementById('calc-total-amt').textContent = total;
+      const badge = document.getElementById('calc-elig-badge');
+      if (isTicket) {
+        badge.className = 'text-[10px] font-extrabold text-sky-700 mt-0.5';
+        badge.textContent = `وضع التذكرة: بدل الكيلومترات = 0 ج.م`;
+      } else if (eligible) {
+        badge.className = 'text-[10px] font-extrabold text-emerald-700 mt-0.5';
+        badge.textContent = `✓ مستحق (${totalKm} × ${rate} ج.م)`;
+      } else {
+        badge.className = 'text-[10px] font-extrabold text-rose-600 mt-0.5';
+        badge.textContent = `أقل من أو يساوي ${minKm} كم (غير مستحق بدل كم)`;
+      }
+    }
+
+    // Live Camera Stamp + SHA-256 Hash Duplicate Blocker
+
+    // Real In-App Live Camera (getUserMedia — Blocks Gallery/Photo Picker!)
+    let _camStream = null;
+    let _camTargetIdx = -1;
+
+
+    // Clean Custom Search Picker Modal (Local 170+ Centers + Live Egypt Village Search!)
+    let _cpIdx = -1;
+    let _cpField = 'fromCenter';
+    let _cpTimer = null;
+    let _cpRemoteResults = [];
+
+    function openCenterPicker(idx, field) {
+      _cpIdx = idx;
+      _cpField = field;
+      _cpRemoteResults = [];
+      document.getElementById('cp-title').textContent = field === 'fromCenter' ? '🔍 اختر نقطة البداية (مركز أو قرية)' : '🔍 اختر الوجهة (مركز أو قرية)';
+      const inp = document.getElementById('cp-search-input');
+      inp.value = '';
+      document.getElementById('cp-status').textContent = 'اكتب أي جزء من اسم المركز أو القرية (مثلاً: السيفا، قرقشندة، طوخ، قها)';
+      document.getElementById('center-picker-modal').classList.remove('hidden');
+      renderCenterPickerResults('');
+      setTimeout(() => inp.focus(), 120);
+    }
+
+    function closeCenterPicker() {
+      document.getElementById('center-picker-modal').classList.add('hidden');
+    }
+
+    function normAr(s) {
+      return String(s || '')
+        .toLowerCase()
+        .replace(/[إأآا]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function onCenterPickerInput(val) {
+      const q = val.trim();
+      renderCenterPickerResults(q);
+      clearTimeout(_cpTimer);
+      if (q.length < 2) {
+        _cpRemoteResults = [];
+        document.getElementById('cp-status').textContent = 'يعرض مراكز مصر المسجلة + بحث مباشر عن أي قرية';
+        return;
+      }
+      document.getElementById('cp-status').textContent = `جاري البحث عن «${q}» في خرائط مصر (قرى ومراكز)...`;
+      _cpTimer = setTimeout(async () => {
+        try {
+          const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=eg&accept-language=ar&q=${encodeURIComponent(q)}`;
+          const res = await fetch(url);
+          if (res.ok) {
+            const arr = await res.json();
+            _cpRemoteResults = (arr || []).map(item => {
+              const parts = String(item.display_name || '').split(',').map(x => x.trim()).filter(Boolean);
+              const shortLabel = parts.slice(0, 3).join(' - ');
+              return { id: shortLabel || q, lat: parseFloat(item.lat), lng: parseFloat(item.lon), remote: true };
+            });
+            document.getElementById('cp-status').textContent = _cpRemoteResults.length
+              ? `تم العثور على ${_cpRemoteResults.length} نتائج من خرائط مصر المباشرة ✓`
+              : `لم تظهر قرى إضافية عبر الخريطة — يمكنك اختيار «استخدام ${q}» مباشرة.`;
+            renderCenterPickerResults(q);
+          }
+        } catch (e) {
+          document.getElementById('cp-status').textContent = 'البحث المباشر غير متاح الآن (يعرض القائمة المحلية).';
+        }
+      }, 350);
+    }
+
+    function renderCenterPickerResults(rawQ) {
+      const q = normAr(rawQ);
+      const localMatches = EGYPT_CENTERS.filter(c => !q || normAr(c.id).includes(q)).slice(0, 40);
+      const box = document.getElementById('cp-results');
+      let htmlOut = '';
+
+      if (_cpRemoteResults.length) {
+        htmlOut += `<div class="px-4 py-1.5 bg-emerald-50 text-[10px] font-extrabold text-emerald-800">نتائج مباشرة من خرائط مصر (قرى ومناطق)</div>`;
+        htmlOut += _cpRemoteResults.map((c, i) => `
+          <button type="button" onclick="selectCenterPickerRemote(${i})" class="w-full px-4 py-3 text-start hover:bg-emerald-50 flex items-center justify-between gap-2 transition">
+            <span class="font-bold text-slate-900">📍 ${escapeHtml(c.id)}</span>
+            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">خريطة حية</span>
+          </button>
+        `).join('');
+      }
+
+      if (localMatches.length) {
+        htmlOut += `<div class="px-4 py-1.5 bg-slate-100 text-[10px] font-extrabold text-slate-600">المراكز والمدن المسجلة (${localMatches.length})</div>`;
+        htmlOut += localMatches.map(c => `
+          <button type="button" onclick="selectCenterPickerValue('${escapeHtml(c.id)}')" class="w-full px-4 py-3 text-start hover:bg-amber-50 flex items-center justify-between gap-2 transition">
+            <span class="font-bold text-slate-800">${escapeHtml(c.id)}</span>
+            <span class="text-[10px] font-bold text-amber-700 shrink-0">اختيار</span>
+          </button>
+        `).join('');
+      }
+
+      if (rawQ && rawQ.trim().length >= 2) {
+        const cleanQ = rawQ.trim();
+        htmlOut += `
+          <button type="button" onclick="selectCenterPickerValue('${escapeHtml(cleanQ)}')" class="w-full px-4 py-3 text-start bg-sky-50 hover:bg-sky-100 flex items-center justify-between gap-2 transition">
+            <span class="font-extrabold text-sky-900">➕ استخدام «${escapeHtml(cleanQ)}» كمكان مخصص</span>
+            <span class="text-[10px] font-bold text-sky-700 shrink-0">تحديد</span>
+          </button>`;
+      }
+
+      box.innerHTML = htmlOut || '<div class="p-6 text-center text-slate-400">لا توجد نتائج مطابقة</div>';
+    }
+
+    function selectCenterPickerRemote(i) {
+      const c = _cpRemoteResults[i];
+      if (!c) return;
+      if (!findCenter(c.id)) EGYPT_CENTERS.push({ id: c.id, lat: c.lat, lng: c.lng });
+      selectCenterPickerValue(c.id);
+    }
+
+    async function selectCenterPickerValue(val) {
+      closeCenterPicker();
+      if (_cpIdx >= 0) await onLegSelect(_cpIdx, _cpField, val);
+    }
+
+    function populateCentersDatalist() {
+      const dl = document.getElementById('egypt-centers-list');
+      if (!dl) return;
+      dl.innerHTML = EGYPT_CENTERS.map(c => `<option value="${escapeHtml(c.id)}"></option>`).join('');
+    }
+
+    async function openLiveCamera(idx) {
+      _camTargetIdx = idx;
+      const modal = document.getElementById('live-cam-modal');
+      const video = document.getElementById('live-cam-video');
+      const errBox = document.getElementById('live-cam-error');
+      const snapBtn = document.getElementById('btn-snap-cam');
+      const code = document.getElementById('daily-code-display').textContent;
+      document.getElementById('cam-code-hint').textContent = `اكتب كود اليوم (${code}) بخط يدك قبل التصوير`;
+      modal.classList.remove('hidden');
+      errBox.classList.add('hidden');
+      snapBtn.disabled = false;
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('no_camera_api');
+        }
+        _camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        video.srcObject = _camStream;
+      } catch (e) {
+        errBox.classList.remove('hidden');
+        snapBtn.disabled = true;
+      }
+    }
+
+    function closeLiveCamera() {
+      if (_camStream) {
+        _camStream.getTracks().forEach(t => t.stop());
+        _camStream = null;
+      }
+      document.getElementById('live-cam-modal').classList.add('hidden');
+    }
+
+    async function snapLiveCamera() {
+      const video = document.getElementById('live-cam-video');
+      if (!video || !video.videoWidth || _camTargetIdx < 0) return;
+      const dailyCode = document.getElementById('daily-code-display').textContent;
+      const maxW = 720;
+      const scale = Math.min(1, maxW / video.videoWidth);
+      const c = document.createElement('canvas');
+      c.width = Math.round(video.videoWidth * scale);
+      c.height = Math.round(video.videoHeight * scale);
+      const ctx = c.getContext('2d');
+      ctx.drawImage(video, 0, 0, c.width, c.height);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.80)';
+      ctx.fillRect(0, c.height - 48, c.width, 48);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 14px Cairo, sans-serif';
+      ctx.fillText(`MASH #${state.me.id} | Code: ${dailyCode} | ${new Date().toLocaleString('en-GB')}`, 12, c.height - 19);
+      const stampedUrl = c.toDataURL('image/jpeg', 0.72);
+      const hash = await sha256Hex(stampedUrl.slice(0, 80000));
+      if (state.photoHashes.has(hash)) {
+        showToast('🚨 صورة مكررة مسبقاً!', 'error');
+        return;
+      }
+      state.legs[_camTargetIdx].proofPhoto = stampedUrl;
+      state.legs[_camTargetIdx].proofHash = hash;
+      state.legs[_camTargetIdx].capturedAt = new Date().toISOString();
+      state.photoHashes.add(hash);
+      closeLiveCamera();
+      renderLegs();
+      showToast('✓ تم التقاط الصورة من الكاميرا الحية وختمها!', 'success');
+    }
+
+    async function sha256Hex(str) {
+      const buf = new TextEncoder().encode(str);
+      const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function captureLegProof(idx, input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const dailyCode = document.getElementById('daily-code-display').textContent;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        const rawData = ev.target.result;
+        const hash = await sha256Hex(rawData.slice(0, 80000));
+        if (state.photoHashes.has(hash)) {
+          showToast('🚨 تم رفض الصورة: نفس الصورة استُخدمت من قبل!', 'error');
+          input.value = '';
+          return;
+        }
+        // Stamp watermark on Canvas
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 720;
+          const scale = Math.min(1, maxW / img.width);
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+          ctx.fillRect(0, c.height - 46, c.width, 46);
+          ctx.fillStyle = '#fde68a';
+          ctx.font = 'bold 14px Cairo, sans-serif';
+          const stamp = `MASH #${state.me.id} | Code: ${dailyCode} | ${new Date().toLocaleString('en-GB')}`;
+          ctx.fillText(stamp, 12, c.height - 18);
+          const stampedUrl = c.toDataURL('image/jpeg', 0.72);
+          state.legs[idx].proofPhoto = stampedUrl;
+          state.legs[idx].proofHash = hash;
+          state.legs[idx].capturedAt = new Date().toISOString();
+          state.photoHashes.add(hash);
+          renderLegs();
+          showToast('✓ تم ختم الصورة بكود التحقق والتاريخ والوقت!', 'success');
+        };
+        img.src = rawData;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function submitClaim() {
+      const claimDate = document.getElementById('claim-date').value || new Date().toISOString().slice(0, 10);
+      const dailyCode = computeDailyCode(state.me.id, claimDate);
+      const totalKm = Math.round(state.legs.reduce((s, l) => s + Number(l.roadKm || 0), 0) * 10) / 10;
+      const { rate } = getMyAppliedRate();
+      const isTicket = state.expenseMode === 'ticket';
+      const kmAmt = (!isTicket && totalKm > Number(state.settings.minKmThreshold)) ? Math.round(totalKm * rate * 100) / 100 : 0;
+      const hasOvernight = document.getElementById('chk-overnight').checked;
+      const overnightAmt = hasOvernight ? Number(state.settings.overnightAmount) : 0;
+      const busAmt = isTicket ? Math.max(0, Number(document.getElementById('inp-bus').value || 0)) : 0;
+      const notes = document.getElementById('claim-notes').value.trim();
+
+      if (!state.legs.length || totalKm <= 0) {
+        showToast('أضف مساراً صحيحاً بين مركزين مختلفين.', 'error');
+        return;
+      }
+
+      const missingProof = state.legs.some(l => !l.proofHash);
+      const hasAnomaly = missingProof;
+      const anomalyNote = missingProof ? 'تنبيه: يوجد خطوات بدون صورة إثبات كاميرا حية.' : '';
+
+      const payload = {
+        claimDate,
+        dailyCode,
+        hasOvernight,
+        busTicketAmount: busAmt,
+        notes,
+        hasAnomaly,
+        anomalyNote,
+        legs: state.legs
+      };
+
+      if (!state.demoMode && sbClient && getSessionToken()) {
+        const { data, error } = await sbClient.rpc('app_exp_submit_claim', { p_token: getSessionToken(), p_payload: payload });
+        if (error || !data || !data.ok) {
+          showToast(data?.error === 'duplicate_photo' ? '🚨 صورة مكررة مسبقاً!' : 'تعذر حفظ الطلب على السحابة', 'error');
+          return;
+        }
+        showToast('تم إرسال الطلب للمدير المباشر والـ HR بنجاح!', 'success');
+        await loadLiveState();
+        return;
+      }
+
+      // Demo Preview Mode
+      const newClaim = {
+        id: 'EXP-DEMO-' + (100 + state.claims.length + 1),
+        empId: state.me.id,
+        empAr: state.me.ar,
+        line: state.me.line,
+        claimDate,
+        dailyCode,
+        totalKm,
+        rateApplied: rate,
+        kmAllowance: kmAmt,
+        hasOvernight,
+        overnightAmount: overnightAmt,
+        busTicketAmount: busAmt,
+        totalAmount: Math.round((kmAmt + overnightAmt + busAmt) * 100) / 100,
+        notes,
+        hasAnomaly,
+        anomalyNote,
+        managerStatus: 'pending',
+        hrStatus: 'pending',
+        legs: JSON.parse(JSON.stringify(state.legs)),
+        createdAt: new Date().toISOString()
+      };
+      state.claims.unshift(newClaim);
+      state.legs.forEach(lg => {
+        const exists = state.distances.find(d => (d.fromCenter === lg.fromCenter && d.toCenter === lg.toCenter) || (d.fromCenter === lg.toCenter && d.toCenter === lg.fromCenter));
+        if (!exists && lg.roadKm > 0) {
+          state.distances.push({ id: Date.now() + Math.random(), fromCenter: lg.fromCenter, toCenter: lg.toCenter, roadKm: lg.roadKm, verifiedByHr: false });
+        }
+      });
+      renderMyClaims();
+      showToast('تم تسجيل الطلب في وضع المعاينة! جرّب تبويب «طلبات فريقي» و«لوحة الـ HR».', 'success');
+    }
+
+    function statusBadge(st) {
+      if (st === 'approved') return '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">معتمد ✓</span>';
+      if (st === 'rejected') return '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-extrabold">مرفوض ✗</span>';
+      return '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">معلّق</span>';
+    }
+
+    function renderClaimCard(c, actor) {
+      const canAct = actor === 'mgr' ? c.managerStatus === 'pending' : (actor === 'hr' && c.hrStatus === 'pending');
+      const legsTxt = (c.legs || []).map(l => `${escapeHtml(l.fromCenter)} → ${escapeHtml(l.toCenter)} (${l.roadKm} كم)`).join(' • ');
+      return `
+        <div onclick="openClaimDetailModal('${escapeHtml(c.id)}','${actor}')" class="rounded-2xl border ${c.hasAnomaly ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white hover:border-amber-400'} p-4 space-y-2 cursor-pointer transition shadow-sm hover:shadow-md">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="font-extrabold text-slate-900 text-xs sm:text-sm">${escapeHtml(c.empAr || c.empId)} <span class="text-slate-400 font-semibold">(#${escapeHtml(c.empId)})</span></div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(c.claimDate)} • كود التحقق: <strong class="text-amber-700 tabular-nums">${escapeHtml(c.dailyCode)}</strong> • المعدل: <strong>${c.rateApplied} ج/كم</strong></div>
+            </div>
+            <div class="text-left">
+              <div class="text-lg font-black text-emerald-700 tabular-nums">${c.totalAmount} ج.م</div>
+              <div class="text-[10px] text-slate-500 tabular-nums">${c.totalKm} كم | بيات: ${c.overnightAmount} | أتوبيس: ${c.busTicketAmount}</div>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-600 bg-slate-50 rounded-xl px-3 py-2">${legsTxt}</div>
+          ${c.hasAnomaly ? `<div class="rounded-xl bg-rose-100 text-rose-800 px-3 py-1.5 text-[11px] font-extrabold">🚨 ${escapeHtml(c.anomalyNote)}</div>` : ''}
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <div class="flex flex-wrap items-center gap-3 text-[11px]">
+              <span>المدير: ${statusBadge(c.managerStatus)}</span>
+              <span>الـ HR: ${statusBadge(c.hrStatus)}</span>
+              <span class="text-sky-700 font-extrabold">عرض التفاصيل والصور ↗</span>
+            </div>
+            ${canAct ? `
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="event.stopPropagation(); decideClaim('${escapeHtml(c.id)}','${actor}','approved')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold">✓ موافقة</button>
+                <button type="button" onclick="event.stopPropagation(); decideClaim('${escapeHtml(c.id)}','${actor}','rejected')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-extrabold">✗ رفض</button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+
+    function openClaimDetailModal(id, actor) {
+      const c = state.claims.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('cd-title').textContent = `${c.empAr || c.empId} (#${c.empId}) — ${c.id}`;
+      document.getElementById('cd-sub').textContent = `${c.claimDate} • ${c.line || ''} • كود التحقق اليومي: ${c.dailyCode}`;
+
+      const legsHtml = (c.legs || []).map((lg, i) => `
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="font-extrabold text-slate-900">خطوة ${i + 1}: ${escapeHtml(lg.fromCenter)} ← ${escapeHtml(lg.toCenter)}</div>
+            <div class="flex items-center gap-2">
+              <span class="font-black text-amber-700 tabular-nums">${lg.roadKm} كم</span>
+              <a href="${googleMapsRouteUrl(lg.fromCenter, lg.toCenter)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-800 text-[10px] font-bold">Google Maps ↗</a>
+            </div>
+          </div>
+          ${lg.proofPhoto
+            ? `<div class="space-y-1">
+                 <img src="${lg.proofPhoto}" alt="proof" class="w-full max-h-64 object-contain rounded-xl border border-slate-300 bg-black/5" />
+                 <div class="text-[10px] text-emerald-700 font-bold">✓ صورة كاميرا حية مختومة (Hash: ${escapeHtml((lg.proofHash || '').slice(0, 14))}...)</div>
+               </div>`
+            : `<div class="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-[11px] font-bold text-rose-700">⚠️ لم يتم إرفاق صورة إثبات لهذه الخطوة</div>`}
+        </div>
+      `).join('');
+
+      document.getElementById('cd-body').innerHTML = `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+          <div class="rounded-2xl bg-slate-100 p-2.5"><div class="text-[10px] text-slate-500 font-bold">إجمالي المسافة</div><div class="text-base font-black text-slate-900 tabular-nums">${c.totalKm} كم</div></div>
+          <div class="rounded-2xl bg-sky-50 p-2.5"><div class="text-[10px] text-sky-700 font-bold">المعدل</div><div class="text-base font-black text-sky-900 tabular-nums">${c.rateApplied} ج/كم</div></div>
+          <div class="rounded-2xl bg-amber-50 p-2.5"><div class="text-[10px] text-amber-700 font-bold">بيات + أتوبيس</div><div class="text-base font-black text-amber-900 tabular-nums">${Number(c.overnightAmount || 0) + Number(c.busTicketAmount || 0)} ج</div></div>
+          <div class="rounded-2xl bg-emerald-600 text-white p-2.5"><div class="text-[10px] text-emerald-100 font-bold">الإجمالي</div><div class="text-base font-black tabular-nums">${c.totalAmount} ج.م</div></div>
+        </div>
+        ${c.hasAnomaly ? `<div class="rounded-2xl bg-rose-100 border border-rose-300 px-3.5 py-2.5 text-rose-900 font-extrabold">🚨 ${escapeHtml(c.anomalyNote)}</div>` : ''}
+        <div class="rounded-2xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+          <strong>ملاحظات الموظف:</strong> ${escapeHtml(c.notes || 'لا توجد ملاحظات')}
+        </div>
+        <div class="space-y-2.5">
+          <div class="font-extrabold text-slate-800">تفاصيل المسار والإثباتات (${(c.legs || []).length} خطوات)</div>
+          ${legsHtml}
+        </div>
+        <div class="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-100 text-[11px]">
+          <span>قرار المدير المباشر: ${statusBadge(c.managerStatus)}</span>
+          <span>قرار الـ HR النهائي: ${statusBadge(c.hrStatus)}</span>
+        </div>
+      `;
+
+      const canAct = actor === 'mgr' ? c.managerStatus === 'pending' : (actor === 'hr' && c.hrStatus === 'pending');
+      document.getElementById('cd-footer').innerHTML = canAct ? `
+        <button type="button" onclick="closeClaimDetailModal()" class="px-4 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold">إغلاق</button>
+        <button type="button" onclick="decideClaim('${escapeHtml(c.id)}','${actor}','rejected'); closeClaimDetailModal();" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">✗ رفض الطلب</button>
+        <button type="button" onclick="decideClaim('${escapeHtml(c.id)}','${actor}','approved'); closeClaimDetailModal();" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">✓ موافقة واعتماد</button>
+      ` : `<button type="button" onclick="closeClaimDetailModal()" class="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">إغلاق</button>`;
+
+      document.getElementById('claim-detail-modal').classList.remove('hidden');
+    }
+
+    function closeClaimDetailModal() {
+      document.getElementById('claim-detail-modal').classList.add('hidden');
+    }
+
+    async function decideClaim(id, actor, decision) {
+      if (!state.demoMode && sbClient && getSessionToken()) {
+        const { data, error } = await sbClient.rpc('app_exp_decide_claim', {
+          p_token: getSessionToken(), p_claim_id: id, p_actor: actor === 'hr' ? 'hr' : 'manager', p_decision: decision, p_note: ''
+        });
+        if (error || !data || !data.ok) { showToast('تعذر تسجيل القرار', 'error'); return; }
+        await loadLiveState();
+      } else {
+        const c = state.claims.find(x => x.id === id);
+        if (c) {
+          if (actor === 'hr') c.hrStatus = decision; else c.managerStatus = decision;
+        }
+      }
+      showToast(decision === 'approved' ? 'تم اعتماد الطلب ✓' : 'تم رفض الطلب', decision === 'approved' ? 'success' : 'error');
+      renderMyClaims(); renderManagerView(); renderHrView();
+    }
+
+    function renderMyClaims() {
+      const box = document.getElementById('my-claims-list');
+      const mine = state.claims.filter(c => c.empId === state.me.id);
+      box.innerHTML = mine.length ? mine.map(c => renderClaimCard(c, 'emp')).join('') : '<div class="text-center py-6 text-slate-400">لا توجد طلبات مسجلة بعد — جرّب تقديم أول طلب بالأعلى!</div>';
+    }
+
+    function renderManagerView() {
+      const box = document.getElementById('mgr-claims-list');
+      const f = document.getElementById('mgr-filter').value;
+      const list = state.claims.filter(c => f === 'pending' ? c.managerStatus === 'pending' : f === 'decided' ? c.managerStatus !== 'pending' : true);
+      box.innerHTML = list.length ? list.map(c => renderClaimCard(c, 'mgr')).join('') : '<div class="text-center py-6 text-slate-400">لا توجد طلبات مطابقة للفلتر.</div>';
+    }
+
+    function renderHrView() {
+      document.getElementById('hr-kpi-count').textContent = state.claims.length;
+      document.getElementById('hr-kpi-pending').textContent = state.claims.filter(c => c.hrStatus === 'pending').length;
+      document.getElementById('hr-kpi-approved-amt').textContent = Math.round(state.claims.filter(c => c.hrStatus === 'approved').reduce((s, c) => s + Number(c.totalAmount || 0), 0)) + ' ج';
+      document.getElementById('hr-kpi-anomaly').textContent = state.claims.filter(c => c.hasAnomaly).length;
+
+      document.getElementById('set-min-km').value = state.settings.minKmThreshold;
+      document.getElementById('set-rate-car').value = state.settings.rateWithCar;
+      document.getElementById('set-rate-nocar').value = state.settings.rateWithoutCar;
+      document.getElementById('set-overnight').value = state.settings.overnightAmount;
+
+      const box = document.getElementById('hr-claims-list');
+      box.innerHTML = state.claims.length ? state.claims.map(c => renderClaimCard(c, 'hr')).join('') : '<div class="text-center py-6 text-slate-400">لا توجد طلبات حالياً.</div>';
+      renderHrCars();
+      renderHrDistances();
+    }
+
+    function renderHrCars() {
+      const q = (document.getElementById('car-search')?.value || '').trim().toLowerCase();
+      const rows = state.cars.filter(c => !q || String(c.empId).includes(q) || (c.empAr || '').toLowerCase().includes(q));
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById('hr-cars-list').innerHTML = `
+        <table class="w-full text-start">
+          <thead><tr class="text-slate-500 border-b border-slate-200"><th class="py-2 px-2">الموظف</th><th class="py-2 px-2">العربية</th><th class="py-2 px-2">الرخصة والانتهاء</th><th class="py-2 px-2">المعدل الفعلي</th><th class="py-2 px-2 text-center">إجراء</th></tr></thead>
+          <tbody class="divide-y divide-slate-100">
+            ${rows.map(c => {
+              const expired = c.licenseExpiry && c.licenseExpiry < today;
+              const eligible = c.hasCar && c.licenseVerified && !expired;
+              return `<tr>
+                <td class="py-2.5 px-2 font-bold">${escapeHtml(c.empAr)} <span class="text-slate-400">(#${escapeHtml(c.empId)})</span></td>
+                <td class="py-2.5 px-2">${c.hasCar ? escapeHtml(c.plateNo || 'مسجّلة') : '—'}</td>
+                <td class="py-2.5 px-2">${c.licenseExpiry ? `${escapeHtml(c.licenseExpiry)} ${expired ? '<span class="text-rose-600 font-extrabold">(منتهية!)</span>' : ''}` : 'غير مرفوعة'}</td>
+                <td class="py-2.5 px-2 font-black ${eligible ? 'text-emerald-700' : 'text-amber-700'}">${eligible ? state.settings.rateWithCar : state.settings.rateWithoutCar} ج/كم</td>
+                <td class="py-2.5 px-2 text-center"><button type="button" onclick="toggleCarVerify('${escapeHtml(c.empId)}')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-bold">${eligible ? 'تحويل لـ 1.25' : 'اعتماد 2.25'}</button></td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>`;
+    }
+
+    async function toggleCarVerify(empId) {
+      const c = state.cars.find(x => x.empId === empId);
+      if (!c) return;
+      const today = new Date().toISOString().slice(0, 10);
+      const valid = c.hasCar && c.licenseVerified && (!c.licenseExpiry || c.licenseExpiry >= today);
+      c.hasCar = !valid;
+      c.licenseVerified = !valid;
+      if (!valid && (!c.licenseExpiry || c.licenseExpiry < today)) c.licenseExpiry = '2028-12-31';
+      if (state.me.id === empId) state.myCar = { ...c };
+      if (!state.demoMode && sbClient && getSessionToken()) {
+        await sbClient.rpc('app_exp_save_car_profile', {
+          p_token: getSessionToken(), p_emp_id: empId, p_has_car: c.hasCar,
+          p_plate_no: c.plateNo || '', p_license_no: c.licenseNo || '',
+          p_license_expiry: c.licenseExpiry || null, p_license_verified: c.licenseVerified
+        });
+      }
+      renderHeaderStats(); renderHrCars(); recalcClaim();
+      showToast('تم تحديث حالة السيارة ورخصة القيادة بنجاح!', 'success');
+    }
+
+    function renderHrDistances() {
+      document.getElementById('hr-distances-list').innerHTML = `
+        <table class="w-full text-start">
+          <thead><tr class="text-slate-500 border-b border-slate-200"><th class="py-2 px-2">من مركز</th><th class="py-2 px-2">إلى مركز</th><th class="py-2 px-2">كم</th><th class="py-2 px-2">الحالة</th><th class="py-2 px-2 text-center">إجراء</th></tr></thead>
+          <tbody class="divide-y divide-slate-100">
+            ${state.distances.map((d, i) => `
+              <tr>
+                <td class="py-2 px-2 font-bold">${escapeHtml(d.fromCenter)}</td>
+                <td class="py-2 px-2 font-bold">${escapeHtml(d.toCenter)}</td>
+                <td class="py-2 px-2"><input id="dist-inp-${i}" type="number" step="0.5" value="${d.roadKm}" class="w-20 px-2 py-1 rounded-lg border border-slate-300 font-extrabold tabular-nums" /></td>
+                <td class="py-2 px-2">${d.verifiedByHr ? '<span class="text-emerald-700 font-extrabold">معتمد ✓</span>' : '<span class="text-amber-700 font-extrabold">غير مؤكد</span>'}</td>
+                <td class="py-2 px-2 text-center flex items-center justify-center gap-1.5">
+                  <button type="button" onclick="lockDistance(${i})" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">اعتماد وقفل</button>
+                  <a href="${googleMapsRouteUrl(d.fromCenter, d.toCenter)}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-bold">Maps ↗</a>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`;
+    }
+
+    async function lockDistance(idx) {
+      const d = state.distances[idx];
+      const km = Number(document.getElementById(`dist-inp-${idx}`).value || 0);
+      if (!km || km <= 0) return;
+      d.roadKm = km; d.verifiedByHr = true;
+      if (!state.demoMode && sbClient && getSessionToken()) {
+        await sbClient.rpc('app_exp_save_distance', { p_token: getSessionToken(), p_from: d.fromCenter, p_to: d.toCenter, p_km: km });
+      }
+      renderHrDistances();
+      showToast('تم تثبيت واعتماد المسافة لكل الشركة!', 'success');
+    }
+
+    async function saveSettings() {
+      state.settings.minKmThreshold = Number(document.getElementById('set-min-km').value || 100);
+      state.settings.rateWithCar = Number(document.getElementById('set-rate-car').value || 2.25);
+      state.settings.rateWithoutCar = Number(document.getElementById('set-rate-nocar').value || 1.25);
+      state.settings.overnightAmount = Number(document.getElementById('set-overnight').value || 450);
+      if (!state.demoMode && sbClient && getSessionToken()) {
+        await sbClient.rpc('app_exp_update_settings', {
+          p_token: getSessionToken(),
+          p_min_km: state.settings.minKmThreshold,
+          p_rate_car: state.settings.rateWithCar,
+          p_rate_nocar: state.settings.rateWithoutCar,
+          p_overnight: state.settings.overnightAmount
+        });
+      }
+      renderHeaderStats(); recalcClaim();
+      showToast('تم حفظ إعدادات الأسعار بنجاح!', 'success');
+    }
+
+    function _downloadCsv(filename, rows) {
+      const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    }
+
+    function exportExpensesCsv() {
+      if (!state.claims.length) { showToast('لا توجد طلبات للتصدير.', 'info'); return; }
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const header = [
+        'رقم الطلب', 'الكود', 'اسم الموظف', 'القسم / المدير', 'التاريخ', 'كود التحقق',
+        'نوع الصرف', 'ترتيب الخطوة', 'من مركز / قرية', 'إلى مركز / قرية', 'مسافة الخطوة (كم)',
+        'إجمالي كم اليوم', 'المعدل (ج/كم)', 'بدل الكيلومترات', 'بدل البيات', 'تذكرة أتوبيس/قطر',
+        'الإجمالي النهائي', 'قرار المدير', 'قرار الـ HR', 'تنبيه أمني', 'رابط Google Maps'
+      ];
+      const rows = [header.join(',')];
+      state.claims.forEach(c => {
+        const modeLbl = Number(c.busTicketAmount || 0) > 0 ? 'تذكرة أتوبيس/قطر' : 'بدل كيلومترات';
+        const legs = (c.legs && c.legs.length) ? c.legs : [{ fromCenter: '', toCenter: '', roadKm: c.totalKm }];
+        legs.forEach((lg, idx) => {
+          rows.push([
+            esc(c.id), esc(c.empId), esc(c.empAr), esc(c.line), esc(c.claimDate), esc(c.dailyCode),
+            esc(modeLbl), idx + 1, esc(lg.fromCenter), esc(lg.toCenter), lg.roadKm || 0,
+            c.totalKm, c.rateApplied, c.kmAllowance, c.overnightAmount, c.busTicketAmount,
+            c.totalAmount, esc(c.managerStatus), esc(c.hrStatus), esc(c.anomalyNote || ''),
+            esc(googleMapsRouteUrl(lg.fromCenter || '', lg.toCenter || ''))
+          ].join(','));
+        });
+      });
+      _downloadCsv('MASH_Expenses_Detailed_All_Legs.csv', rows);
+      showToast('تم تصدير التقرير التفصيلي الشامل بكل خطوة وقرية!', 'success');
+    }
+
+    function exportManagerSummaryCsv() {
+      if (!state.claims.length) { showToast('لا توجد طلبات لتلخيصها.', 'info'); return; }
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const byLine = {};
+      state.claims.forEach(c => {
+        const k = c.line || 'غير محدد';
+        if (!byLine[k]) byLine[k] = { count: 0, km: 0, kmAmt: 0, overnight: 0, tickets: 0, total: 0, anomalies: 0 };
+        const o = byLine[k];
+        o.count++;
+        o.km += Number(c.totalKm || 0);
+        o.kmAmt += Number(c.kmAllowance || 0);
+        o.overnight += Number(c.overnightAmount || 0);
+        o.tickets += Number(c.busTicketAmount || 0);
+        o.total += Number(c.totalAmount || 0);
+        if (c.hasAnomaly) o.anomalies++;
+      });
+      const rows = [['القسم / المدير', 'عدد الطلبات', 'إجمالي المسافة (كم)', 'إجمالي بدل كم', 'إجمالي بدل بيات', 'إجمالي تذاكر', 'الإجمالي النهائي (ج.م)', 'عدد التنبيهات الأمنية'].join(',')];
+      Object.entries(byLine).forEach(([k, v]) => {
+        rows.push([esc(k), v.count, Math.round(v.km * 10) / 10, Math.round(v.kmAmt * 100) / 100, Math.round(v.overnight * 100) / 100, Math.round(v.tickets * 100) / 100, Math.round(v.total * 100) / 100, v.anomalies].join(','));
+      });
+      _downloadCsv('MASH_Expenses_Summary_By_Line.csv', rows);
+      showToast('تم تصدير ملخص المديرين والأقسام بنجاح!', 'success');
+    }
+
+    function exportDistancesCsv() {
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = [['من مركز / قرية', 'إلى مركز / قرية', 'المسافة (كم)', 'الحالة', 'رابط Google Maps'].join(',')];
+      state.distances.forEach(d => {
+        rows.push([esc(d.fromCenter), esc(d.toCenter), d.roadKm, esc(d.verifiedByHr ? 'معتمد HR' : 'تقديري/غير مؤكد'), esc(googleMapsRouteUrl(d.fromCenter, d.toCenter))].join(','));
+      });
+      EGYPT_CENTERS.forEach(c => {
+        rows.push([esc(c.id), esc('نقطة مسجلة'), '', esc('مرجع مراكز مصر'), esc(`https://www.google.com/maps?q=${c.lat},${c.lng}`)].join(','));
+      });
+      _downloadCsv('MASH_Centers_And_Distances.csv', rows);
+      showToast('تم تصدير قائمة المناطق والقرى والمسافات بنجاح!', 'success');
+    }
+
+    function renderHeaderStats() {
+      const { rate, okCar } = getMyAppliedRate();
+      document.getElementById('my-rate-display').textContent = rate.toFixed(2);
+      const badge = document.getElementById('my-car-badge');
+      badge.textContent = okCar ? '🚗 عربية + رخصة معتمدة' : 'بدون عربية / رخصة غير معتمدة';
+      badge.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ' + (okCar ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800');
+      document.getElementById('rule-min-km').textContent = state.settings.minKmThreshold;
+      document.getElementById('rule-overnight').textContent = state.settings.overnightAmount;
+      document.getElementById('lbl-overnight').textContent = state.settings.overnightAmount;
+      document.getElementById('exp-user-sub').textContent = `${state.me.ar} (#${state.me.id})`;
+      document.getElementById('exp-mode-badge').classList.toggle('hidden', !state.demoMode);
+    }
+
+    // Notifications Bell
+    function toggleExpNotifs() { document.getElementById('exp-notif-panel').classList.toggle('hidden'); }
+    async function loadExpNotifs() {
+      if (state.demoMode || !sbClient || !getSessionToken()) return;
+      try {
+        const { data } = await sbClient.rpc('app_notif_list', { p_token: getSessionToken() });
+        if (!data || !data.ok) return;
+        const badge = document.getElementById('exp-notif-badge');
+        if (data.unreadCount > 0) { badge.textContent = data.unreadCount; badge.classList.remove('hidden'); } else badge.classList.add('hidden');
+        const list = document.getElementById('exp-notif-list');
+        list.innerHTML = (data.items || []).length
+          ? data.items.map(n => `<div class="px-4 py-2.5 ${n.read ? 'bg-white' : 'bg-amber-50/70'}"><div class="font-extrabold text-slate-800">${escapeHtml(n.title)}</div><div class="text-[11px] text-slate-600">${escapeHtml(n.body)}</div></div>`).join('')
+          : '<div class="p-4 text-center text-slate-400">لا توجد إشعارات</div>';
+      } catch (e) {}
+    }
+    async function markAllExpNotifsRead() {
+      if (!state.demoMode && sbClient && getSessionToken()) {
+        await sbClient.rpc('app_notif_mark_read', { p_token: getSessionToken(), p_notif_id: null });
+        loadExpNotifs();
+      }
+    }
+
+    async function loadLiveState() {
+      if (!sbClient || !getSessionToken()) return false;
+      try {
+        const { data, error } = await sbClient.rpc('app_exp_get_state', { p_token: getSessionToken() });
+        if (error || !data || !data.ok) return false;
+        state.demoMode = false;
+        state.me = data.me;
+        state.settings = data.settings;
+        state.myCar = data.myCar;
+        state.claims = data.claims || [];
+        state.distances = data.distances || [];
+        state.cars = data.cars || [];
+        renderHeaderStats(); renderMyClaims();
+        loadExpNotifs();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      document.getElementById('claim-date').value = new Date().toISOString().slice(0, 10);
+      populateCentersDatalist();
+      refreshDailyCode();
+      try {
+        if (window.supabase && getSessionToken()) {
+          sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+          await loadLiveState();
+        }
+      } catch (e) {}
+      renderHeaderStats();
+      // Pre-populate a realistic 2-step round-trip example in demo mode so he immediately sees > 100 km calculation!
+      addRouteLeg('القاهرة - التجمع الخامس', 'الشرقية - الزقازيق');
+      addRouteLeg('الشرقية - الزقازيق', 'القاهرة - التجمع الخامس');
+      renderMyClaims();
+      setInterval(() => loadExpNotifs(), 25000);
+    });
+  </script>
+</body>
+</html>
